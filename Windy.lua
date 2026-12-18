@@ -10337,9 +10337,14 @@ return function(host,walking)
  local service={job=nil,generation=0,closed=false,metrics={completed=0,cancelled=0,writes=0,maxWriteSeconds=0}}
  local player=host.game:GetService("Players").LocalPlayer
  local parts={Part=true,MeshPart=true,UnionOperation=true,WedgePart=true,CornerWedgePart=true}
+ local gravityWorldOffset,gravityOffset
  local evaluationOffset
  if host.isfile and host.isfile("Windy-1/offsets.txt")then
   local source=host.readfile("Windy-1/offsets.txt")
+  local workspaceBody=source:match("namespace%s+Workspace%s*{(.-)}")
+  local worldBody=source:match("namespace%s+World%s*{(.-)}")
+  gravityWorldOffset=workspaceBody and tonumber(workspaceBody:match("uintptr_t%s+World%s*=%s*(0x%x+)"))
+  gravityOffset=worldBody and tonumber(worldBody:match("uintptr_t%s+Gravity%s*=%s*(0x%x+)"))
   local body=source:match("namespace%s+Humanoid%s*{(.-)}")
   evaluationOffset=body and tonumber(body:match("uintptr_t%s+EvaluateStateMachine%s*=%s*(0x%x+)"))
  end
@@ -10361,6 +10366,11 @@ return function(host,walking)
   local job=self.job;self.job=nil
   if not job then return end
   job.reason=reason or"cancelled"
+  if job.gravityAddress and job.gravityValue then
+   local ok,err=pcall(host.memory_write,"float",job.gravityAddress,job.gravityValue)
+   if not ok then host.warn("[Windy gravity restore]",err)end
+  end
+  if job.velocityRoot then pcall(function()if job.velocityRoot.Parent and player.Character and player.Character.Address==job.character then job.velocityRoot.AssemblyLinearVelocity=host.Vector3.zero end end)end
   local evaluation=job.evaluation
   if evaluation then
    local character=player.Character
@@ -10388,6 +10398,14 @@ return function(host,walking)
   self.job=job
   local generation=self.generation
   local ok,reason=pcall(function()
+   assert(gravityWorldOffset and gravityOffset,"Gravity offsets unavailable")
+   local world=host.memory_read("uintptr",host.workspace.Address+gravityWorldOffset)
+   assert(type(world)=="number" and world>65536,"World pointer unavailable")
+   local address=world+gravityOffset
+   local oldGravity=host.memory_read("float",address)
+   assert(type(oldGravity)=="number" and oldGravity==oldGravity and oldGravity>0 and oldGravity<1000,"Invalid gravity")
+   job.gravityAddress=address;job.gravityValue=oldGravity;job.velocityRoot=root
+   host.memory_write("float",address,0)
    suspendEvaluation(job,humanoid)
    for _,part in ipairs(character:GetDescendants())do
     if parts[part.ClassName]and part.CanCollide then
@@ -10396,23 +10414,20 @@ return function(host,walking)
     end
    end
    local origin=root.Position
-   local duration=(target-origin).Magnitude/math.max(1,tonumber(speed)or 60)
+   local velocitySpeed=math.max(1,tonumber(speed)or 60)
+   local duration=(target-origin).Magnitude/velocitySpeed
    local started=host.os.clock()
    while self.job==job and self.generation==generation do
     local char=player.Character
     assert(char and char.Address==job.character and root.Address==job.root and humanoid.Health>0,"character changed")
-    local elapsed=host.os.clock()-started
-    assert(elapsed<=math.min(duration+2,30),"timeout")
-    local alpha=math.min(1,elapsed/math.max(duration,.001))
-    local at=origin+(target-origin)*alpha
+    assert(host.os.clock()-started<=math.min(duration+8,45),"timeout")
+    local delta=target-root.Position
+    local distance=delta.Magnitude
+    if distance<=math.max(2,velocitySpeed*.05) then return end
     local writeAt=host.os.clock()
-    root.Position=at
-    root.AssemblyLinearVelocity=host.Vector3.zero
+    root.AssemblyLinearVelocity=delta.Unit*math.min(velocitySpeed,distance/.12)
     self.metrics.writes+=1
     self.metrics.maxWriteSeconds=math.max(self.metrics.maxWriteSeconds,host.os.clock()-writeAt)
-    if alpha>=1 then return end
-    -- Interpolation remains time based, so reducing the write frequency does
-    -- not change travel speed or the destination.
     host.task.wait(.08)
    end
    assert(false,job.reason or"cancelled")
@@ -10867,12 +10882,12 @@ return function(deps)
       queue.pending[entry.token]=nil
       local emitted,problem=pcall(deps.emit,entry.token,icon)
       if not emitted and deps.warn then deps.warn(problem)end
-     elseif not ok then
-      queue.pending[entry.token]=nil
-      if deps.warn then deps.warn(icon)end
      else
+      if not ok and entry.attempts==0 and deps.warn then deps.warn(icon)end
       entry.attempts+=1
-      if entry.attempts<10 and deps.alive(entry.token)then append(entry)
+      -- A token and its decal can arrive at different times. Keep retrying
+      -- briefly instead of forgetting a still-live token after half a second.
+      if entry.attempts<200 and deps.alive(entry.token)then append(entry)
       else queue.pending[entry.token]=nil end
      end
     end
@@ -44077,11 +44092,18 @@ local currentFieldName=nil
 local position=nil
 local tokenPriority,pickTarget,randomFieldPosition,farmStep,collectTarget,collectObject,walkPattern,farmFor,patterns
 local vector,nextMoveTime
+local cloudStarted=nil
+local cloudCooldownUntil=0
 local gameApi={BuffTile=function()return nil end}
 local function secureCall(fn,...)return fn(...)end
 local function getFieldAt(point)return WindyMatchaBackend.FieldAt(point)end
 local function isPathClear()return false end
-local questTasks={check=function()return true end}
+local questTasks={items=nil}
+function questTasks:check(point)
+ if not self.items or #self.items==0 then return true end
+ for _,item in ipairs(self.items) do local p=item.Position;if p and math.abs(point.X-p.X)<10 and math.abs(point.Z-p.Z)<10 then return true end end
+ return false
+end
 local touchedMarks={}
 local cfg = {
 	vars = {
@@ -44115,7 +44137,7 @@ local cfg = {
 		autoguidingstar = false,
 		guidingfieldblacklist = false,
 		smileytime = 4,
-		farmcombococonuts = true,
+		farmcombococonuts = false,
 		combofield = false,
 		comboamount = 0,
 		farmblooms = false,
@@ -44938,7 +44960,7 @@ end
 					end
 
 					for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then tracked.tokens[k]=nil;continue end
+ if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
 						tokenIsCached = k.Name == true
 						icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
@@ -44975,15 +44997,17 @@ end
 
 					if not opts.loot then
 						if autofarm.farmclouds then
-							scale = buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0
+							scale = 0
 
 							if scale < 0.25 then
 								for k in pairs(tracked.clouds) do
-									if not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))) then
-										cloudDistance = distanceTo(k.Plane.Position, true)
+         local cloudPlane=k and k:FindFirstChild("Plane")
+         if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
+									if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+										cloudDistance = distanceTo(cloudPlane.Position, true)
 
 										if not bestTarget or cloudDistance < bestTarget.d then
-											bestTarget = { d = cloudDistance, v = k.Plane }
+											bestTarget = { d = cloudDistance, v = cloudPlane }
 										end
 									end
 								end
@@ -45338,7 +45362,7 @@ end
 						end
 
 						for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then tracked.tokens[k]=nil;continue end
+ if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
 							tokenIsCached = k.Name == true
 							icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
@@ -45375,15 +45399,17 @@ end
 
 						if not opts.loot then
 							if autofarm.farmclouds then
-								scale = buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0
+								scale = 0
 
 								if scale < 0.25 then
 									for k in pairs(tracked.clouds) do
-										if not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))) then
-											cloudDistance = distanceTo(k.Plane.Position, true)
+         local cloudPlane=k and k:FindFirstChild("Plane")
+         if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
+										if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+											cloudDistance = distanceTo(cloudPlane.Position, true)
 
 											if not bestTarget or cloudDistance < bestTarget.d then
-												bestTarget = { d = cloudDistance, v = k.Plane }
+												bestTarget = { d = cloudDistance, v = cloudPlane }
 											end
 										end
 									end
@@ -45761,7 +45787,7 @@ end
 					end
 
 					for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then tracked.tokens[k]=nil;continue end
+ if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
 						tokenIsCached = k.Name == true
 						icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
@@ -45798,15 +45824,17 @@ end
 
 					if not opts.loot then
 						if autofarm.farmclouds then
-							scale = buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0
+							scale = 0
 
 							if scale < 0.25 then
 								for k in pairs(tracked.clouds) do
-									if not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))) then
-										cloudDistance = distanceTo(k.Plane.Position, true)
+         local cloudPlane=k and k:FindFirstChild("Plane")
+         if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
+									if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+										cloudDistance = distanceTo(cloudPlane.Position, true)
 
 										if not bestTarget or cloudDistance < bestTarget.d then
-											bestTarget = { d = cloudDistance, v = k.Plane }
+											bestTarget = { d = cloudDistance, v = cloudPlane }
 										end
 									end
 								end
@@ -46349,7 +46377,7 @@ end
 								duped = tokenPriority.duped
 								match = string.match
 								icon2 = k.Name == true and k.Icon or WindyMatchaBackend:TokenIcon(k,false)
-								if not duped[match(icon2, "%d+")] then
+								if type(icon2) ~= "string" or not duped[match(icon2, "%d+")] then
 									continue
 								end
 							end
@@ -46447,7 +46475,7 @@ end
 					end
 
 					for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then tracked.tokens[k]=nil;continue end
+ if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
 						tokenIsCached = k.Name == true
 						icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
@@ -46484,15 +46512,17 @@ end
 
 					if not opts.loot then
 						if autofarm.farmclouds then
-							scale = buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0
+							scale = 0
 
 							if scale < 0.25 then
 								for k in pairs(tracked.clouds) do
-									if not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))) then
-										cloudDistance = distanceTo(k.Plane.Position, true)
+         local cloudPlane=k and k:FindFirstChild("Plane")
+         if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
+									if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+										cloudDistance = distanceTo(cloudPlane.Position, true)
 
 										if not bestTarget or cloudDistance < bestTarget.d then
-											bestTarget = { d = cloudDistance, v = k.Plane }
+											bestTarget = { d = cloudDistance, v = cloudPlane }
 										end
 									end
 								end
@@ -46855,7 +46885,7 @@ end
 					end
 
 					for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then tracked.tokens[k]=nil;continue end
+ if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
 						tokenIsCached = k.Name == true
 						icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
@@ -46892,15 +46922,17 @@ end
 
 					if not opts.loot then
 						if autofarm.farmclouds then
-							scale = buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0
+							scale = 0
 
 							if scale < 0.25 then
 								for k in pairs(tracked.clouds) do
-									if not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))) then
-										cloudDistance = distanceTo(k.Plane.Position, true)
+         local cloudPlane=k and k:FindFirstChild("Plane")
+         if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
+									if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+										cloudDistance = distanceTo(cloudPlane.Position, true)
 
 										if not bestTarget or cloudDistance < bestTarget.d then
-											bestTarget = { d = cloudDistance, v = k.Plane }
+											bestTarget = { d = cloudDistance, v = cloudPlane }
 										end
 									end
 								end
@@ -47251,7 +47283,7 @@ end
 				end
 
 				for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then tracked.tokens[k]=nil;continue end
+ if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
 					tokenIsCached = k.Name == true
 					icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
@@ -47288,15 +47320,17 @@ end
 
 				if not opts.loot then
 					if autofarm.farmclouds then
-						scale = buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0
+						scale = 0
 
 						if scale < 0.25 then
 							for k in pairs(tracked.clouds) do
-								if not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))) then
-									cloudDistance = distanceTo(k.Plane.Position, true)
+         local cloudPlane=k and k:FindFirstChild("Plane")
+         if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
+								if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+									cloudDistance = distanceTo(cloudPlane.Position, true)
 
 									if not bestTarget or cloudDistance < bestTarget.d then
-										bestTarget = { d = cloudDistance, v = k.Plane }
+										bestTarget = { d = cloudDistance, v = cloudPlane }
 									end
 								end
 							end
@@ -47828,7 +47862,7 @@ end
 										duped = tokenPriority.duped
 										match = string.match
 										icon2 = k.Name == true and k.Icon or WindyMatchaBackend:TokenIcon(k,false)
-										if not duped[match(icon2, "%d+")] then
+										if type(icon2) ~= "string" or not duped[match(icon2, "%d+")] then
 											continue
 										end
 									end
@@ -47926,7 +47960,7 @@ end
 							end
 
 							for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then tracked.tokens[k]=nil;continue end
+ if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
 								tokenIsCached = k.Name == true
 								icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
@@ -47963,15 +47997,17 @@ end
 
 							if not opts.loot then
 								if autofarm.farmclouds then
-									scale = buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0
+									scale = 0
 
 									if scale < 0.25 then
 										for k in pairs(tracked.clouds) do
-											if not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))) then
-												cloudDistance = distanceTo(k.Plane.Position, true)
+         local cloudPlane=k and k:FindFirstChild("Plane")
+         if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
+											if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+												cloudDistance = distanceTo(cloudPlane.Position, true)
 
 												if not bestTarget or cloudDistance < bestTarget.d then
-													bestTarget = { d = cloudDistance, v = k.Plane }
+													bestTarget = { d = cloudDistance, v = cloudPlane }
 												end
 											end
 										end
@@ -48334,7 +48370,7 @@ end
 							end
 
 							for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then tracked.tokens[k]=nil;continue end
+ if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
 								tokenIsCached = k.Name == true
 								icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
@@ -48371,15 +48407,17 @@ end
 
 							if not opts.loot then
 								if autofarm.farmclouds then
-									scale = buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0
+									scale = 0
 
 									if scale < 0.25 then
 										for k in pairs(tracked.clouds) do
-											if not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))) then
-												cloudDistance = distanceTo(k.Plane.Position, true)
+         local cloudPlane=k and k:FindFirstChild("Plane")
+         if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
+											if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+												cloudDistance = distanceTo(cloudPlane.Position, true)
 
 												if not bestTarget or cloudDistance < bestTarget.d then
-													bestTarget = { d = cloudDistance, v = k.Plane }
+													bestTarget = { d = cloudDistance, v = cloudPlane }
 												end
 											end
 										end
@@ -48730,7 +48768,7 @@ end
 						end
 
 						for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then tracked.tokens[k]=nil;continue end
+ if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
 							tokenIsCached = k.Name == true
 							icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
@@ -48767,15 +48805,17 @@ end
 
 						if not opts.loot then
 							if autofarm.farmclouds then
-								scale = buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0
+								scale = 0
 
 								if scale < 0.25 then
 									for k in pairs(tracked.clouds) do
-										if not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))) then
-											cloudDistance = distanceTo(k.Plane.Position, true)
+         local cloudPlane=k and k:FindFirstChild("Plane")
+         if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
+										if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+											cloudDistance = distanceTo(cloudPlane.Position, true)
 
 											if not bestTarget or cloudDistance < bestTarget.d then
-												bestTarget = { d = cloudDistance, v = k.Plane }
+												bestTarget = { d = cloudDistance, v = cloudPlane }
 											end
 										end
 									end
@@ -49413,7 +49453,7 @@ end
 				end
 
 				for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then tracked.tokens[k]=nil;continue end
+ if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
 					tokenIsCached = k.Name == true
 					icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
@@ -49450,15 +49490,17 @@ end
 
 				if not opts.loot then
 					if autofarm.farmclouds then
-						scale = buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0
+						scale = 0
 
 						if scale < 0.25 then
 							for k in pairs(tracked.clouds) do
-								if not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))) then
-									cloudDistance = distanceTo(k.Plane.Position, true)
+         local cloudPlane=k and k:FindFirstChild("Plane")
+         if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
+								if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+									cloudDistance = distanceTo(cloudPlane.Position, true)
 
 									if not bestTarget or cloudDistance < bestTarget.d then
-										bestTarget = { d = cloudDistance, v = k.Plane }
+										bestTarget = { d = cloudDistance, v = cloudPlane }
 									end
 								end
 							end
@@ -49821,7 +49863,7 @@ end
 				end
 
 				for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then tracked.tokens[k]=nil;continue end
+ if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
 					tokenIsCached = k.Name == true
 					icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
@@ -49858,15 +49900,17 @@ end
 
 				if not opts.loot then
 					if autofarm.farmclouds then
-						scale = buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0
+						scale = 0
 
 						if scale < 0.25 then
 							for k in pairs(tracked.clouds) do
-								if not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))) then
-									cloudDistance = distanceTo(k.Plane.Position, true)
+         local cloudPlane=k and k:FindFirstChild("Plane")
+         if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
+								if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+									cloudDistance = distanceTo(cloudPlane.Position, true)
 
 									if not bestTarget or cloudDistance < bestTarget.d then
-										bestTarget = { d = cloudDistance, v = k.Plane }
+										bestTarget = { d = cloudDistance, v = cloudPlane }
 									end
 								end
 							end
@@ -50217,7 +50261,7 @@ end
 			end
 
 			for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then tracked.tokens[k]=nil;continue end
+ if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
 				tokenIsCached = k.Name == true
 				icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
@@ -50256,11 +50300,13 @@ end
 				if autofarm.farmclouds then
 					if (buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0) < 0.25 then
 						for k in pairs(tracked.clouds) do
-							if not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))) then
-								cloudDistance = distanceTo(k.Plane.Position, true)
+         local cloudPlane=k and k:FindFirstChild("Plane")
+         if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
+							if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+								cloudDistance = distanceTo(cloudPlane.Position, true)
 
 								if not bestTarget or cloudDistance < bestTarget.d then
-									bestTarget = { d = cloudDistance, v = k.Plane }
+									bestTarget = { d = cloudDistance, v = cloudPlane }
 								end
 							end
 						end
@@ -50589,11 +50635,11 @@ end
 			end
 
 			while true do
-				if cloudMode then
-					if not ((buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0) < 0.8) then
-						return
-					end
-				end
+				if cloudMode and cloudStarted and os.clock()-cloudStarted>=5 then
+     cloudStarted=nil;cloudCooldownUntil=os.clock()+20;cfg.autofarm.farmclouds=false
+     __WindyInstanceAdapter.walking:Stop("cloud time elapsed")
+     return true
+    end
 
 				if not RunService.Heartbeat:Wait() then
 					return
@@ -51148,8 +51194,12 @@ end
 			end
 
 			WindyMatchaBackend:TokenTrace("near",token)
-			tracked.tokenlink[token] = nil
-			tracked.tokens[token] = nil
+			-- A timeout does not mean the token was collected. Keep it eligible
+			-- for another attempt if movement was interrupted or fell short.
+			if distanceTo(token.Position, true) < 4 then
+				tracked.tokenlink[token] = nil
+				tracked.tokens[token] = nil
+			end
 			return true
 		end
 
@@ -51244,6 +51294,7 @@ end
 			end
 
 			if targetKind == "Cloud" then
+    if not cloudStarted then cloudStarted=os.clock() end
 				return collectObject(targetObject, nil, 10, true, true, nil, true)
 			end
 
@@ -51425,8 +51476,75 @@ local function refresh()
  end)
 end
 
+local effectWatchers={}
+local effectSignature=nil
+local function clearEffects()
+ for _,conn in ipairs(effectWatchers)do conn:Disconnect()end
+ effectWatchers={};for _,name in ipairs({"blooms","petals","bubbles","coconuts","precise","precisemark","showers","puppyball","fireflies","clouds","balloons","dupedtokens","dupedbear","dupedsmiley"})do tracked[name]={}end;effectSignature=nil
+end
+local function refreshEffects(settings)
+ local signature=tostring(settings.blooms)..tostring(settings.petals)..tostring(settings.coconuts)..tostring(settings.bubbles)..tostring(settings.duped)..tostring(settings.precise)..tostring(settings.precisemark)..tostring(settings.showers)..tostring(settings.puppy)..tostring(settings.fireflies)..tostring(settings.clouds)..tostring(settings.balloons)
+ if signature==effectSignature then return end
+ clearEffects();effectSignature=signature
+ local particles=workspace:FindFirstChild("Particles")
+ if particles and (settings.petals or settings.blooms or settings.coconuts or settings.bubbles or settings.precise or settings.precisemark or settings.showers) then
+  effectWatchers[#effectWatchers+1]=WindyMatchaBackend.tracking.Connect(particles,function(n)
+   if n.Name=="Bubble" and settings.bubbles then tracked.bubbles[n]=true
+   elseif n.Name=="PetalPart" and (settings.petals or settings.blooms) then tracked.petals[n]=true
+   elseif n.Name=="Crosshair" and (settings.precise or settings.precisemark) then tracked.precise[n]=true
+   elseif n.Name=="WarningDisk" and (settings.coconuts or settings.showers) then
+    local size=n.Size;local width=size and size.X
+    if type(width)=="number" then
+     if settings.showers and width<10 then tracked.showers[n]=os.time()
+     elseif settings.coconuts and width>20 and width<40 and not n:FindFirstChild("GuiAttach") then
+      tracked.coconuts[n]=tracked.coconuts[n] or os.time()
+      task.spawn(function() for attempt=1,10 do
+       if not active() or not n.Parent or effectSignature~=signature then break end
+       if n:FindFirstChild("GuiAttach") then tracked.coconuts[n]=nil;tracked.combococonuts[n]=true;break end
+       task.wait(.1)
+      end end)
+     end
+    end
+   end
+  end)
+  effectWatchers[#effectWatchers+1]=particles.ChildRemoved:Connect(function(n)tracked.bubbles[n]=nil;tracked.petals[n]=nil;tracked.coconuts[n]=nil;tracked.showers[n]=nil;tracked.precise[n]=nil end)
+ end
+ local function watch(folder,add,remove)
+  if not folder then return end
+  effectWatchers[#effectWatchers+1]=WindyMatchaBackend.tracking.Connect(folder,add)
+  effectWatchers[#effectWatchers+1]=folder.ChildRemoved:Connect(remove)
+ end
+ if settings.clouds then watch(workspace:FindFirstChild("Clouds"),function(n)tracked.clouds[n]=true end,function(n)tracked.clouds[n]=nil end)end
+ if settings.balloons then local b=workspace:FindFirstChild("Balloons");watch(b and b:FindFirstChild("FieldBalloons"),function(n)tracked.balloons[n]=true end,function(n)tracked.balloons[n]=nil end)end
+ if settings.fireflies then watch(workspace:FindFirstChild("NPCBees"),function(n)if n.Name=="Firefly" then tracked.fireflies[n]=true end end,function(n)tracked.fireflies[n]=nil end)end
+ if settings.puppy then watch(workspace,function(n)if n.Name=="ReindeerBall" or n.Name=="TennisBall" then tracked.puppyball[n]=true end end,function(n)tracked.puppyball[n]=nil end)end
+ if settings.duped then local camera=workspace.CurrentCamera;watch(camera and camera:FindFirstChild("DupedTokens"),function(n)
+  local decal=n:FindFirstChild("FrontDecal")
+  for attempt=1,10 do if decal or not n.Parent or not active() then break end;task.wait(.1);decal=n:FindFirstChild("FrontDecal") end
+  if not decal or not n.Parent or effectSignature~=signature then return end
+  local icon=WindyMatchaBackend:TokenIcon(n,false);local id=icon and icon:match("%d+")
+  if id and ({["1472425802"]=true,["1472580249"]=true,["1472532912"]=true,["2032949183"]=true,["1472491940"]=true,["1489734171"]=true,["1837410537"]=true})[id] then tracked.dupedbear[n]=os.clock()
+  elseif id=="5877939956" then tracked.dupedsmiley[n]=os.clock() elseif id then tracked.dupedtokens[n]={decal=decal,time=os.clock()} end
+ end,function(n)tracked.dupedbear[n]=nil;tracked.dupedsmiley[n]=nil;tracked.dupedtokens[n]=nil end)end
+ if settings.precise or settings.precisemark then watch(workspace:FindFirstChild("Stations"),function(n)
+  task.spawn(function()
+   for attempt=1,20 do
+    if not active() or not n.Parent or effectSignature~=signature then return end
+    local sign=n:FindFirstChild("Sign");local decal=sign and sign:FindFirstChild("FrontDecal");local texture=decal and decal.Texture
+    if texture and texture:find("8173559749",1,true) then tracked.precisemark[n]=true;return end
+    task.wait(.1)
+   end
+  end)
+ end,function(n)tracked.precisemark[n]=nil end)end
+ local happenings=workspace:FindFirstChild("Happenings")
+ local blooms=happenings and happenings:FindFirstChild("PoppablePlants")
+ if blooms and settings.blooms then
+  effectWatchers[#effectWatchers+1]=WindyMatchaBackend.tracking.Connect(blooms,function(n)tracked.blooms[n]=true end)
+  effectWatchers[#effectWatchers+1]=blooms.ChildRemoved:Connect(function(n)tracked.blooms[n]=nil end)
+ end
+end
 return {
- Step=function(fieldName)
+ Step=function(fieldName,settings)
   if not active() then return false end
   local folder=workspace:FindFirstChild("FlowerZones")
   currentFieldName=fieldName
@@ -51434,10 +51552,96 @@ return {
   if not currentField then return false end
   position=currentField.Position
   vector=currentField.Size
+  settings=settings or {}
+  cfg.autofarm.farmblooms=settings.blooms==true;cfg.autofarm.farmpetals=settings.petals==true
+  cfg.autofarm.farmcoconuts=settings.coconuts==true;cfg.autofarm.farmbubbles=settings.bubbles==true
+  cfg.autofarm.ignorehoneytokens=settings.ignorehoney==true
+  cfg.autofarm.farmdupedtokens=settings.duped==true
+  cfg.autofarm.farmprecise=settings.precise==true
+  cfg.autofarm.farmprecisemark=settings.precisemark==true
+  cfg.autofarm.farmshowers=settings.showers==true
+  cfg.autofarm.farmpuppyball=settings.puppy==true
+  cfg.autofarm.farmfireflies=settings.fireflies==true
+  if not settings.clouds then cloudStarted=nil;cloudCooldownUntil=0
+  elseif cloudStarted and os.clock()-cloudStarted>=5 then cloudStarted=nil;cloudCooldownUntil=os.clock()+20 end
+  cfg.autofarm.farmclouds=settings.clouds==true and os.clock()>=cloudCooldownUntil
+  cfg.autofarm.farmballoons2=settings.balloons==true
   refresh()
-  return farmStep({})
+  refreshEffects(settings)
+  if settings.precisemark or settings.puppy then
+   local now=os.clock()
+   if not buffs.lastGatherScan or now-buffs.lastGatherScan>=1 then
+    buffs.lastGatherScan=now;buffs.Precision=nil;buffs.ReindeerFetch=nil
+    local gui=localPlayer:FindFirstChild("PlayerGui");local screen=gui and gui:FindFirstChild("ScreenGui")
+    if screen then for _,grid in ipairs(screen:GetChildren())do if grid.Name=="TileGrid" then
+     for _,tile in ipairs(grid:GetChildren())do
+      local bg=tile:FindFirstChild("BG");local icon=bg and bg:FindFirstChild("Icon");local text=bg and bg:FindFirstChild("Text");local bar=bg and bg:FindFirstChild("Bar")
+      local image=icon and icon.Image
+      if type(image)=="string" and text and bar then
+       if settings.precisemark and image:find("8172818074",1,true)then buffs.Precision={Text=text,Percent=bar}
+       elseif settings.puppy and image:find("6077286858",1,true)then buffs.ReindeerFetch={Text=text,Percent=bar}
+       end
+      end
+     end
+    end end end
+   end
+  else buffs.Precision=nil;buffs.ReindeerFetch=nil end
+  if settings.balloons then
+   local now=os.clock()
+   if not questTasks.lastUpdate or now-questTasks.lastUpdate>=1 then
+    questTasks.lastUpdate=now;questTasks.items=WindyMatchaBackend:BalloonOverlap(tracked.balloons,localPlayer.Name,currentField,getFieldAt)
+   end
+  else questTasks.items=nil;questTasks.lastUpdate=nil end
+  if settings.fireflies and type(settings.travel)=="function" then
+   local function findFirefly(recentlySeen)
+    local closest=nil
+    for n in pairs(tracked.fireflies)do
+     local seenClock=recentlySeen and recentlySeen[n]
+     if (not seenClock or os.clock()-seenClock>2) and WindyMatchaBackend:FireflyReady(n) then
+      local p=WindyMatchaBackend:TargetPosition(n)
+      if p and getFieldAt(p) then local d=distanceTo(p);if not closest or d<closest.d then closest={d=d,v=n}end end
+     end
+    end
+    return closest and closest.v
+   end
+   local firefly=findFirefly()
+   if firefly then
+    local lastFound=os.clock();local seen={}
+    while active() and settings.fireflies and (not settings.firefliesEnabled or settings.firefliesEnabled()) and next(tracked.fireflies) and os.clock()-lastFound<120 do
+     if settings.shouldConvert and settings.shouldConvert() then break end
+     if firefly then
+      local point=WindyMatchaBackend:TargetPosition(firefly);local targetField=point and getFieldAt(point)
+      if targetField then
+       local root=getRootPart()
+       local playerField=root and getFieldAt(root.Position)
+       if not playerField or playerField.Name~=targetField.Name then
+        local moved=settings.travel(targetField.Position,targetField.Name)
+        if not moved or not active() then seen[firefly]=os.clock();firefly=findFirefly(seen);RunService.Heartbeat:Wait();continue end
+        point=WindyMatchaBackend:TargetPosition(firefly)
+        targetField=point and getFieldAt(point)
+        root=getRootPart();playerField=root and getFieldAt(root.Position)
+        if not point or not targetField or not playerField or playerField.Name~=targetField.Name then seen[firefly]=os.clock();firefly=findFirefly(seen);RunService.Heartbeat:Wait();continue end
+       end
+       currentField=targetField;currentFieldName=targetField.Name;position=targetField.Position;vector=targetField.Size
+       local startedDistance=distanceTo(point,true)
+       local currentHumanoid=getHumanoid()
+       local moveSpeed=currentHumanoid and currentHumanoid.WalkSpeed or 16
+       local timeout=math.max(10,4+startedDistance/math.max(tonumber(moveSpeed) or 16,1)*2)
+       local ok,reason=pcall(walkTo,point,timeout,5)
+       lastFound=os.clock();seen[firefly]=lastFound
+       if not ok and not tostring(reason):find('return',1,true) then warn('[Windy firefly]',tostring(reason)) end
+       if not active() or not getHumanoid() or getHumanoid().Health<=0 then break end
+      end
+     else farmStep({loot=true}) end
+     firefly=findFirefly(seen)
+     RunService.Heartbeat:Wait()
+    end
+    return true
+   end
+  end
+  return farmStep({blooms=settings.blooms==true})
  end,
- Stop=function() closeTracking();__WindyInstanceAdapter.walking:Stop("collector stopped") end
+ Stop=function() clearEffects();closeTracking();__WindyInstanceAdapter.walking:Stop("collector stopped") end
 }
 end
 ]==],
@@ -51454,7 +51658,11 @@ local walkSession=nil
 local collector=nil
 local tab=library:AddTab('Home')
 local main=tab:AddSection('Overview')
+local infoBox=library:CreateInfoBox({Title='Windy',Visible=false})
+local sessionStarted=os.clock()
+local honeyStart=nil
 local general=main:AddCard('Windy')
+general:Add('label','Dashboard shares username, honey and server link',{id='windy_dashboard_disclosure',persist=false})
 general:Add('label','Stability build',{id='windy_stability_title',persist=false})
 local hiveCard=main:AddCard('Hive')
 local status=hiveCard:Add('label','Status: Off',{id='windy_claim_status',persist=false})
@@ -51514,6 +51722,20 @@ local sprinklerToggle=farmCard:Toggle('Auto sprinklers',false,nil,'windy_auto_sp
 sprinklerToggle:Tooltip('Detects your equipped sprinkler and places it in the selected field.')
 local sprinklerPosition=farmCard:Dropdown('Sprinkler position',{'Top','Center','Bottom'},'Center',nil,'windy_sprinkler_position')
 local selectedField=farmCard:Dropdown('Field',fieldNames,table.find(fieldNames,'Dandelion Field') and 'Dandelion Field' or fieldNames[1],nil,'windy_farm_field')
+local gathering=farmTab:AddSection('Gathering'):AddCard('Gathering')
+local gatherBlooms=gathering:Toggle('Farm blooms',false,nil,'windy_gather_blooms')
+local gatherPetals=gathering:Toggle('Farm petals',false,nil,'windy_gather_petals')
+local gatherCoconuts=gathering:Toggle('Farm coconuts',false,nil,'windy_gather_coconuts')
+local gatherBubbles=gathering:Toggle('Farm bubbles',false,nil,'windy_gather_bubbles')
+local ignoreHoney=gathering:Toggle('Ignore honey tokens',false,nil,'windy_ignore_honey_tokens')
+local gatherDuped=gathering:Toggle('Farm duped tokens',false,nil,'windy_gather_duped')
+local gatherPrecise=gathering:Toggle('Farm precise',false,nil,'windy_gather_precise')
+local gatherPrecisemark=gathering:Toggle('Farm precise mark',false,nil,'windy_gather_precisemark')
+local gatherShowers=gathering:Toggle('Farm showers',false,nil,'windy_gather_showers')
+local gatherPuppy=gathering:Toggle('Farm puppy ball',false,nil,'windy_gather_puppy')
+local gatherFireflies=gathering:Toggle('Farm fireflies',false,nil,'windy_gather_fireflies')
+local gatherClouds=gathering:Toggle('Farm under clouds',false,nil,'windy_gather_clouds')
+local gatherBalloons=gathering:Toggle('Farm under balloons',false,nil,'windy_gather_balloons')
 local convertCard=farmSection:AddCard('Conversion')
 local convertToggle=convertCard:Toggle('Convert pollen',true,nil,'windy_convert_pollen')
 convertToggle:Tooltip('Return to your hive and convert when your bag is full.')
@@ -51603,6 +51825,9 @@ local function initializeWalk()
  local version=offsets:match('Roblox Version%s*:%s*(version%-%w+)')
  local current=game:GetService('HttpService'):JSONDecode(httpget('https://clientsettingscdn.roblox.com/v2/client-version/WindowsPlayer'))
  assert(version and current and current.clientVersionUpload==version,'Walk offsets are not current')
+ local workspaceOffsets=assert(offsets:match('namespace%s+Workspace%s*{(.-)}'),'Workspace offsets unavailable')
+ local worldOffsets=assert(offsets:match('namespace%s+World%s*{(.-)}'),'World offsets unavailable')
+ assert(tonumber(workspaceOffsets:match('uintptr_t%s+World%s*=%s*(0x%x+)')) and tonumber(worldOffsets:match('uintptr_t%s+Gravity%s*=%s*(0x%x+)')),'Gravity offsets unavailable')
  local humanoid=assert(offsets:match('namespace%s+Humanoid%s*{(.-)}'),'Humanoid offsets unavailable')
  for _,field in ipairs({'MoveToPoint','IsWalking','WalkTimer','HumanoidState','HumanoidStateID'}) do
   local value=humanoid:match('uintptr_t%s+'..field..'%s*=%s*(0x%x+)')
@@ -51666,7 +51891,7 @@ local function collectOriginal(fieldName)
   local factory=prepared.runtime:loadFile('Windy-1/Windy-1.exactcollector.luau',prepared.runtime.env)
   collector=factory(prepared.runtime,prepared.runtime.host,prepared.backend,function()return running and state.farm end,prepared.graph)
  end
- return collector.Step(fieldName)
+ return collector.Step(fieldName,{blooms=gatherBlooms.value,petals=gatherPetals.value,coconuts=gatherCoconuts.value,bubbles=gatherBubbles.value,ignorehoney=ignoreHoney.value,duped=gatherDuped.value,precise=gatherPrecise.value,precisemark=gatherPrecisemark.value,showers=gatherShowers.value,puppy=gatherPuppy.value,fireflies=gatherFireflies.value,firefliesEnabled=function()return gatherFireflies.value end,clouds=gatherClouds.value,balloons=gatherBalloons.value,travel=function(point,label) return travel(point,false,label) end,shouldConvert=function() local st=player:FindFirstChild("CoreStats");local p=st and st:FindFirstChild("Pollen");local c=st and st:FindFirstChild("Capacity");return convertToggle.value and p and c and p.Value>=c.Value end})
 end
 local function owned()
  local h=player:FindFirstChild('Honeycomb')
@@ -51936,8 +52161,14 @@ task.spawn(function()
      if not moved then setFarmStatus(tostring(reason));task.wait(3);return end
     end
     if pollen<=0 and (not convertingBalloon or not hiveBalloon()) then
-     phase='field';lastPollen=nil;lastRequest=0;convertingBalloon=false
+     lastPollen=nil;lastRequest=0;convertingBalloon=false
+     stopWalk()
+     if walkSession and walkSession.backend.motion then walkSession.backend.motion:Stop('waiting after conversion') end
+     setFarmStatus('Waiting after conversion')
+     task.wait(6)
+     if not running or not state.farm then return end
      if usingHoneyMask then equipMask(defaultMask.value);usingHoneyMask=false end
+     phase='field'
      setFarmStatus('Conversion complete');return
     end
     if phase=='return' then
@@ -51955,6 +52186,34 @@ task.spawn(function()
    local ok=pcall(function()walkSession.runtime.env.game:GetService('RunService').Heartbeat:Wait()end)
    if not ok then task.wait() end
   else task.wait(1) end
+ end
+end)
+task.spawn(function()
+ while running do
+  local elapsed=math.max(0,os.clock()-sessionStarted)
+  local hours=math.floor(elapsed/3600);local mins=math.floor(elapsed/60)%60;local secs=math.floor(elapsed)%60
+  infoBox:SetLine(1,string.format('Uptime: %02d:%02d:%02d',hours,mins,secs))
+  local stats=player:FindFirstChild('CoreStats');local honey=stats and stats:FindFirstChild('Honey')
+  local value=honey and tonumber(honey.Value)
+  if value and not honeyStart then honeyStart=value end
+  infoBox:SetLine(2,value and honeyStart and elapsed>=1 and string.format('Honey/hr: %.0f',(value-honeyStart)*3600/elapsed) or 'Honey/hr: unavailable')
+  task.wait(1)
+ end
+end)
+-- Share only username, honey, and the current server for the Windy dashboard.
+task.spawn(function()
+ local endpoint='https://windy-honey-monitor.johmyhamg.chatgpt.site/api/poll'
+ while running do
+  local ok,err=pcall(function()
+   local stats=player:FindFirstChild('CoreStats');local honey=stats and stats:FindFirstChild('Honey')
+   local amount=honey and tonumber(honey.Value);local job=game.JobId
+   if amount and type(job)=='string' and job~='' then
+    local payload=game:GetService('HttpService'):JSONEncode({username=player.Name,honey=amount,place_id=tostring(game.PlaceId),job_id=job})
+    httppost(endpoint,payload,'application/json')
+   end
+  end)
+  if not ok then warn('[Windy] Dashboard update failed:',tostring(err))end
+  task.wait(60)
  end
 end)
 print('[Windy] UI ready.')
