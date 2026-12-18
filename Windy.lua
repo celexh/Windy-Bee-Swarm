@@ -51662,7 +51662,6 @@ local infoBox=library:CreateInfoBox({Title='Windy',Visible=false})
 local sessionStarted=os.clock()
 local honeyStart=nil
 local general=main:AddCard('Windy')
-general:Add('label','Dashboard shares username, honey and server link',{id='windy_dashboard_disclosure',persist=false})
 general:Add('label','Stability build',{id='windy_stability_title',persist=false})
 local hiveCard=main:AddCard('Hive')
 local status=hiveCard:Add('label','Status: Off',{id='windy_claim_status',persist=false})
