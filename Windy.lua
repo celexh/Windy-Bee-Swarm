@@ -10450,6 +10450,14 @@ return function(host,walking)
   host.task.spawn(function()
    if self.job~=job or self.closed then return end
    local ok,reason=pcall(function()
+    assert(gravityWorldOffset and gravityOffset,"Gravity offsets unavailable")
+    local world=host.memory_read("uintptr",host.workspace.Address+gravityWorldOffset)
+    assert(world and world~=0,"World unavailable")
+    local address=world+gravityOffset
+    local oldGravity=host.memory_read("float",address)
+    assert(type(oldGravity)=="number" and oldGravity==oldGravity and oldGravity>0 and oldGravity<1000,"Invalid gravity")
+    job.gravityAddress=address;job.gravityValue=oldGravity;job.velocityRoot=root
+    host.memory_write("float",address,0)
     suspendEvaluation(job,humanoid)
     while self.job==job and not self.closed and allowed()do
      local current=player.Character
@@ -51544,6 +51552,25 @@ local function refreshEffects(settings)
  end
 end
 return {
+ BossLoot=function(kind)
+  refresh()
+  local tunnel=kind=='Tunnel Bear'
+  local opts={origin=tunnel and Vector3.new(550,5,-50) or Vector3.new(178,5,188),ignoreprio=true,loot2=true,loot=true,range=tunnel and 200 or 50,ignorefield=true,ignoreflower=true,checkheight=tunnel}
+  local started=os.clock()
+  while active() and os.clock()-started<(tunnel and 10 or 5) do
+   if not RunService.Heartbeat:Wait() then break end
+   farmStep(opts)
+  end
+ end,
+ -- Original Coconut Crab loot phase uses the normal collector for 40 seconds.
+ -- The caller must first set the current field to Coconut Field via Step.
+ CrabLoot=function()
+  local started=os.clock()
+  while active() and os.clock()-started<40 do
+   if not RunService.Heartbeat:Wait() then break end
+   farmStep({loot=true})
+  end
+ end,
  Step=function(fieldName,settings)
   if not active() then return false end
   local folder=workspace:FindFirstChild("FlowerZones")
@@ -51721,20 +51748,24 @@ local sprinklerToggle=farmCard:Toggle('Auto sprinklers',false,nil,'windy_auto_sp
 sprinklerToggle:Tooltip('Detects your equipped sprinkler and places it in the selected field.')
 local sprinklerPosition=farmCard:Dropdown('Sprinkler position',{'Top','Center','Bottom'},'Center',nil,'windy_sprinkler_position')
 local selectedField=farmCard:Dropdown('Field',fieldNames,table.find(fieldNames,'Dandelion Field') and 'Dandelion Field' or fieldNames[1],nil,'windy_farm_field')
-local gathering=farmTab:AddSection('Gathering'):AddCard('Gathering')
+local gatheringSection=farmTab:AddSection('Gathering')
+local gathering=gatheringSection:AddCard('Field effects')
 local gatherBlooms=gathering:Toggle('Farm blooms',false,nil,'windy_gather_blooms')
 local gatherPetals=gathering:Toggle('Farm petals',false,nil,'windy_gather_petals')
 local gatherCoconuts=gathering:Toggle('Farm coconuts',false,nil,'windy_gather_coconuts')
 local gatherBubbles=gathering:Toggle('Farm bubbles',false,nil,'windy_gather_bubbles')
-local ignoreHoney=gathering:Toggle('Ignore honey tokens',false,nil,'windy_ignore_honey_tokens')
-local gatherDuped=gathering:Toggle('Farm duped tokens',false,nil,'windy_gather_duped')
-local gatherPrecise=gathering:Toggle('Farm precise',false,nil,'windy_gather_precise')
-local gatherPrecisemark=gathering:Toggle('Farm precise mark',false,nil,'windy_gather_precisemark')
-local gatherShowers=gathering:Toggle('Farm showers',false,nil,'windy_gather_showers')
-local gatherPuppy=gathering:Toggle('Farm puppy ball',false,nil,'windy_gather_puppy')
-local gatherFireflies=gathering:Toggle('Farm fireflies',false,nil,'windy_gather_fireflies')
-local gatherClouds=gathering:Toggle('Farm under clouds',false,nil,'windy_gather_clouds')
-local gatherBalloons=gathering:Toggle('Farm under balloons',false,nil,'windy_gather_balloons')
+local tokensCard=gatheringSection:AddCard('Tokens')
+local ignoreHoney=tokensCard:Toggle('Ignore honey tokens',false,nil,'windy_ignore_honey_tokens')
+local gatherDuped=tokensCard:Toggle('Farm duped tokens',false,nil,'windy_gather_duped')
+local abilityCard=gatheringSection:AddCard('Bee abilities')
+local gatherPrecise=abilityCard:Toggle('Farm precise',false,nil,'windy_gather_precise')
+local gatherPrecisemark=abilityCard:Toggle('Farm precise mark',false,nil,'windy_gather_precisemark')
+local gatherShowers=abilityCard:Toggle('Farm showers',false,nil,'windy_gather_showers')
+local gatherPuppy=abilityCard:Toggle('Farm puppy ball',false,nil,'windy_gather_puppy')
+local gatherFireflies=abilityCard:Toggle('Farm fireflies',false,nil,'windy_gather_fireflies')
+local gatherClouds=abilityCard:Toggle('Farm under clouds',false,nil,'windy_gather_clouds')
+local gatherBalloons=abilityCard:Toggle('Farm under balloons',false,nil,'windy_gather_balloons')
+local sproutToggle=gatheringSection:AddCard('Sprouts'):Toggle('Farm sprouts',false,nil,'windy_farm_sprouts')
 local convertCard=farmSection:AddCard('Conversion')
 local convertToggle=convertCard:Toggle('Convert pollen',true,nil,'windy_convert_pollen')
 convertToggle:Tooltip('Return to your hive and convert when your bag is full.')
@@ -51752,10 +51783,46 @@ local combatTab=library:AddTab('Combat')
 local combatCard=combatTab:AddSection('General'):AddCard('Safety')
 local avoidMobs=combatCard:Toggle('Avoid mobs',true,nil,'windy_avoid_mobs')
 avoidMobs:Tooltip('Moves away from nearby mobs targeting you while farming.')
+local bossTimers=combatTab:AddSection('Bosses'):AddCard('Boss timers')
+local crabToggle=bossTimers:Toggle('Auto Coconut Crab',false,nil,'windy_auto_coconut_crab')
+local kingToggle=bossTimers:Toggle('Auto King Beetle',false,nil,'windy_auto_king_beetle')
+local mode,noCollideToggle,tunnelToggle
+local function enforceTunnelRequirement()
+ if tunnelToggle and tunnelToggle.value and noCollideToggle and not noCollideToggle.value then
+  library.ui:SetControlValue(tunnelToggle.id,false,true)
+  library.ui:NotifyPlayer('Enable No Collide Decorations in Settings > Misc first.','Tunnel Bear',5)
+ end
+end
+tunnelToggle=bossTimers:Toggle('Auto Tunnel Bear',false,function(_,value)if value then enforceTunnelRequirement()end end,'windy_auto_tunnel_bear')
+crabToggle:Tooltip('Fights Coconut Crab while Auto Farm is enabled.')
+local bossTimerLabels={}
+for _,boss in ipairs({{'Coconut Crab','CoconutCrab'},{'King Beetle','King Beetle Cave'},{'Tunnel Bear','TunnelBear'}}) do
+ bossTimerLabels[#bossTimerLabels+1]={name=boss[1],spawner=boss[2],label=bossTimers:Add('label',boss[1]..': Unknown',{id='windy_boss_timer_'..boss[2]:gsub('%s',''),persist=false})}
+end
+task.spawn(function()
+ while running do
+  local spawners=workspace:FindFirstChild('MonsterSpawners')
+  for _,boss in ipairs(bossTimerLabels) do
+   local ok,value=pcall(function()
+    local spawner=spawners and spawners:FindFirstChild(boss.spawner)
+    local attachment=spawner and (spawner:FindFirstChild('TimerAttachment') or spawner:FindFirstChild('Attachment'))
+    local gui=attachment and attachment:FindFirstChild('TimerGui')
+    local label=gui and gui:FindFirstChild('TimerLabel')
+    local text=label and label.Text
+    if type(text)~='string' or text=='' then return 'Unknown' end
+    if text:match('^%s*1:00%s*$') then return 'Ready' end
+    return text
+   end)
+   local text=boss.name..': '..(ok and value or 'Unknown')
+   if boss.label.label~=text then boss.label.label=text;library.ui:MarkCurrentTabDirty() end
+  end
+  task.wait(2)
+ end
+end)
 local settings=library:AddSettings()
 local movement=settings:AddSection('Movement')
 local moveCard=movement:AddCard('Movement')
-local mode=moveCard:Dropdown('Movement mode',{'Walk','Tween'},'Tween',nil,'windy_movement_mode')
+mode=moveCard:Dropdown('Movement mode',{'Walk','Tween'},'Tween',function()task.defer(enforceTunnelRequirement)end,'windy_movement_mode')
 local speed=moveCard:Slider('Tween speed',1,3,2,nil,'windy_tween_speed_preset')
 speed.formatDisplay=function(value)return ({'Safe','Normal','Speedy'})[math.clamp(math.floor(value+.5),1,3)]end
 local function tweenSpeed()return ({30,60,100})[math.clamp(math.floor((tonumber(speed.value) or 2)+.5),1,3)]end
@@ -51805,13 +51872,22 @@ local function applyNoCollide()
   for _,name in ipairs({'Blue Flower 1','Blue Flower 2','Blue Flower 3','Blue Flower 4','Blue Flower 6'})do tree(misc and misc:FindFirstChild(name))end
   named(misc,'Bamboo')
   local fieldDecos=workspace:FindFirstChild('FieldDecos')
-  for _,name in ipairs({'strawberry','Cactus','Pumpkin','Pineapple'})do named(fieldDecos,name)end
+  tree(fieldDecos)
+  local map=workspace:FindFirstChild('Map')
+  local ground=map and map:FindFirstChild('Ground')
+  tree(ground and ground:FindFirstChild('TunnelBlock'))
+  for _,part in ipairs(workspace:GetChildren()) do
+   if part.Name=='Part' and part.ClassName=='Part' then
+    local size=part.Size
+    if size and math.abs(size.X-132)<.05 and math.abs(size.Y-40)<.05 and math.abs(size.Z-3)<.05 then disable(part) end
+   end
+  end
   local gates=workspace:FindFirstChild('Gates');tree(gates and gates:FindFirstChild('15 Bee Gate'))
  end)
 end
 local miscSection=settings:AddSection('Misc')
 local collisionCard=miscSection:AddCard('World')
-local noCollideToggle=collisionCard:Toggle('No collide decorations',false,function(_,value)if value then applyNoCollide()else restoreNoCollide()end end,'windy_decor_no_collide')
+noCollideToggle=collisionCard:Toggle('No collide decorations',false,function(_,value)if value then applyNoCollide()else restoreNoCollide();task.defer(enforceTunnelRequirement)end end,'windy_decor_no_collide')
 noCollideToggle:Tooltip('Removes collision from the same decorations and gate as the old UI.')
 local function setStatus(text)
  if status.label~='Status: '..text then status.label='Status: '..text;library.ui:MarkCurrentTabDirty() end
@@ -52037,9 +52113,13 @@ task.spawn(function()
  local lastPollen=nil
  local lastProgress=0
  local lastRequest=0
+ local crabRetryAt=0
+ local bossRetryAt=0
+ local activeSprout,sproutField,sproutStarted,sproutLootUntil=nil,nil,nil,nil
  while running and library.ui.isRunning do
   local ok,err=pcall(function()
    if not state.farm then bagFullSince=nil;sprinklerField=nil;setFarmStatus('Off');return end
+   enforceTunnelRequirement()
    if not owned() or state.busy then setFarmStatus('Waiting for hive');return end
    local stats=player:FindFirstChild('CoreStats')
    local pollenObj=stats and stats:FindFirstChild('Pollen')
@@ -52050,6 +52130,167 @@ task.spawn(function()
    local character=player.Character
    local root=character and character:FindFirstChild('HumanoidRootPart')
    if not root or not root.Position then setFarmStatus('Waiting for character');return end
+   if phase=='field' and os.clock()>=bossRetryAt and (kingToggle.value or tunnelToggle.value) then
+    bossRetryAt=os.clock()+10
+    local spawners=workspace:FindFirstChild('MonsterSpawners')
+    local function ready(name)
+     local s=spawners and spawners:FindFirstChild(name)
+     local a=s and (s:FindFirstChild('TimerAttachment') or s:FindFirstChild('Attachment'))
+     local g=a and a:FindFirstChild('TimerGui');local l=g and g:FindFirstChild('TimerLabel')
+     return l and type(l.Text)=='string' and l.Text:match('^%s*1:00%s*$')~=nil
+    end
+    local king=kingToggle.value and ready('King Beetle Cave')
+    local tunnel=not king and tunnelToggle.value and ready('TunnelBear')
+    if tunnelToggle.value and not noCollideToggle.value then
+     tunnel=false
+     if not state.tunnelCollisionWarning then
+      state.tunnelCollisionWarning=true
+      library.ui:NotifyPlayer('Enable No Collide Decorations for Walk mode.','Tunnel Bear',5)
+     end
+    else state.tunnelCollisionWarning=nil end
+    if king or tunnel then
+     local toggle=king and kingToggle or tunnelToggle
+     local name=king and 'King Beetle' or 'Tunnel Bear'
+     local entry=king and Vector3.new(182,9,150) or Vector3.new(403,7,-37)
+     local prepared=initializeWalk();setAutoDig(false);if collector then collector.Stop() end
+     if tunnel and mode.value=='Walk' then
+      local platform=prepared.backend.platforms:Create()
+      platform.Anchored=true;platform.CanCollide=true;platform.Transparency=1
+      platform.Position=Vector3.new(284.25,75,-61);platform.Orientation=Vector3.new(135,0,0)
+      platform.Size=Vector3.new(10,1,30);platform.Parent=prepared.runtime.env.workspace
+     end
+     setFarmStatus('Traveling to '..name)
+     local moved=travel(entry,false,name)
+     local monsters=workspace:FindFirstChild('Monsters');local boss
+     local deadline=os.clock()+2
+     while moved and running and state.farm and toggle.value and os.clock()<deadline and not boss do
+      if monsters then for _,v in ipairs(monsters:GetChildren()) do
+       local target=v:FindFirstChild('Target')
+       if type(v.Name)=='string' and v.Name:find(name,1,true) and target and target.Value and target.Value.Name==player.Name then boss=v;break end
+      end end
+      if not boss then task.wait(.1) end
+     end
+     if boss then
+      local points=king and {Vector3.new(132,5,160),Vector3.new(122,5,180),Vector3.new(132,5,220),Vector3.new(182,5,240),Vector3.new(232,5,220),Vector3.new(242,5,180),Vector3.new(232,5,160),Vector3.new(182,5,150)} or {Vector3.new(403,7,-37),Vector3.new(453,7,-37),Vector3.new(503,7,-37),Vector3.new(553,7,-37),Vector3.new(553,7,-59),Vector3.new(503,7,-59),Vector3.new(453,7,-59),Vector3.new(403,7,-59)}
+      local started=os.clock();local index=1
+      setFarmStatus('Fighting '..name)
+      local function bossWalk(point)
+       local c=prepared.runtime.env.game:GetService('Players').LocalPlayer.Character
+       local hum=c and c:FindFirstChild('Humanoid');local part=c and c:FindFirstChild('HumanoidRootPart')
+       assert(hum and part and hum.Health>0,'return')
+       local delta=part.Position-point;local distance=math.sqrt(delta.X*delta.X+delta.Z*delta.Z)
+       if distance<=8 then return end
+       local walking=prepared.runtime.instances.walking;walking.arrivalThreshold=8
+       hum:MoveTo(point);local generation=walking.generation;local startedWalk=os.clock()
+       local limit=2+distance/math.max(hum.WalkSpeed or 16,1)
+       while running and state.farm and toggle.value and boss.Parent do
+        local d=part.Position-point
+        if math.sqrt(d.X*d.X+d.Z*d.Z)<=8 then break end
+        assert(hum.Health>0 and os.clock()-startedWalk<limit,'return')
+        task.wait(.1)
+       end
+       if walking.generation==generation then walking:Stop('boss waypoint') end
+      end
+      while running and state.farm and toggle.value and boss.Parent and os.clock()-started<(king and 300 or 150) do
+       local characterNow=player.Character;local humanoid=characterNow and characterNow:FindFirstChild('Humanoid')
+       if not humanoid or humanoid.Health<=0 then break end
+       local walkOk,walkErr=pcall(bossWalk,points[index])
+       if not walkOk and not prepared.backend:IsReturn(tostring(walkErr)) then warn('[Windy boss walk]',tostring(walkErr)) end
+       if tunnel then
+        local targetRoot=boss:FindFirstChild('HumanoidRootPart')
+        while running and state.farm and toggle.value and boss.Parent and targetRoot and os.clock()-started<150 do
+         local current=player.Character;local playerRoot=current and current:FindFirstChild('HumanoidRootPart')
+         if not playerRoot or not targetRoot.Position then break end
+         local d=playerRoot.Position-targetRoot.Position
+         if math.sqrt(d.X*d.X+d.Z*d.Z)<=25 then break end
+         task.wait(.1)
+        end
+       end
+       index=index%#points+1
+       task.wait(king and 1 or .1)
+      end
+      if not boss.Parent and running and state.farm and toggle.value then
+       if not collector then
+        local factory=prepared.runtime:loadFile('Windy-1/Windy-1.exactcollector.luau',prepared.runtime.env)
+        collector=factory(prepared.runtime,prepared.runtime.host,prepared.backend,function()return running and state.farm end,prepared.graph)
+       end
+       setFarmStatus('Collecting '..name..' loot')
+       collector.BossLoot(name)
+      end
+      if tunnel and mode.value=='Walk' and running and state.farm then
+       local oldCharacter=player.Character
+       local exitHumanoid=oldCharacter and oldCharacter:FindFirstChild('Humanoid')
+       if exitHumanoid and exitHumanoid.Health>0 then
+        setFarmStatus('Leaving Tunnel Bear')
+        local exitOk,exitError=pcall(function()prepared.runtime.instances.wrap(exitHumanoid).Health=0 end)
+        if not exitOk then warn('[Windy Tunnel Bear] Exit failed:',tostring(exitError))
+        else
+         local exitDeadline=os.clock()+20
+         while running and state.farm and os.clock()<exitDeadline do
+          local current=player.Character
+          if current and oldCharacter and current.Address~=oldCharacter.Address then break end
+          task.wait(.2)
+         end
+         task.wait(1)
+        end
+       end
+      end
+     end
+     prepared.backend.motion:Stop('boss routine cleanup')
+     return
+    end
+   end
+   if phase=='field' and crabToggle.value and os.clock()>=crabRetryAt then
+    crabRetryAt=os.clock()+10
+    local monsters=workspace:FindFirstChild('Monsters')
+    local spawners=workspace:FindFirstChild('MonsterSpawners')
+    local spawner=spawners and spawners:FindFirstChild('CoconutCrab')
+    local attachment=spawner and (spawner:FindFirstChild('TimerAttachment') or spawner:FindFirstChild('Attachment'))
+    local timerGui=attachment and attachment:FindFirstChild('TimerGui')
+    local timer=timerGui and timerGui:FindFirstChild('TimerLabel')
+    local timerText=timer and timer.Text
+    local ready=type(timerText)=='string' and timerText:match('^%s*1:00%s*$')~=nil
+    local crab
+    if monsters then for _,candidate in ipairs(monsters:GetChildren()) do
+     if type(candidate.Name)=='string' and candidate.Name:find('Coconut Crab',1,true) then crab=candidate;break end
+    end end
+    if crab or ready then
+     local prepared=initializeWalk()
+     local hover=Vector3.new(-312,115,511)
+     setAutoDig(false);setFarmStatus('Coconut Crab')
+     if collector then collector.Stop() end
+     local moved=travel(hover,false,'Coconut Crab')
+     local live=player.Character;local hrp=live and live:FindFirstChild('HumanoidRootPart');local humanoid=live and live:FindFirstChild('Humanoid')
+     if moved and hrp and humanoid then
+      local held=prepared.backend.motion:Hold(hrp,hover,function()return running and state.farm and crabToggle.value and humanoid.Health>0 end)
+      if held then
+       local engaged=false;local deadline=os.clock()+6
+       while running and state.farm and crabToggle.value and os.clock()<deadline do
+        if not crab or not crab.Parent then
+         crab=nil
+         if monsters then for _,candidate in ipairs(monsters:GetChildren()) do
+          if type(candidate.Name)=='string' and candidate.Name:find('Coconut Crab',1,true) then crab=candidate;break end
+         end end
+        end
+        local target=crab and crab:FindFirstChild('Target')
+        if target and target.Value and target.Value.Name==player.Name then engaged=true;break end
+        task.wait(.1)
+       end
+       while engaged and running and state.farm and crabToggle.value and crab.Parent and humanoid.Health>0 do task.wait(.1) end
+       prepared.backend.motion:Stop('crab fight finished')
+       if engaged and not crab.Parent and running and state.farm and crabToggle.value and humanoid.Health>0 then
+        local zones=workspace:FindFirstChild('FlowerZones');local coconut=zones and zones:FindFirstChild('Coconut Field')
+        if coconut and coconut.Position and travel(coconut.Position,false,'Coconut Field') then
+         collectOriginal('Coconut Field')
+         if collector then collector.CrabLoot() end
+        end
+       end
+      end
+     end
+     prepared.backend.motion:Stop('crab routine cleanup')
+     return
+    end
+   end
    if phase=='field' then
     if convertToggle.value and pollen>=capacity then
      bagFullSince=bagFullSince or os.clock()
@@ -52066,7 +52307,22 @@ task.spawn(function()
    end
    if phase=='field' then
     local folder=workspace:FindFirstChild('FlowerZones')
-    local field=folder and folder:FindFirstChild(selectedField.value)
+    if not sproutToggle.value then activeSprout=nil;sproutField=nil;sproutLootUntil=nil
+    elseif activeSprout and (not activeSprout.Parent or os.clock()-(sproutStarted or 0)>=300) then
+     activeSprout=nil;sproutLootUntil=os.clock()+20
+    elseif sproutLootUntil and os.clock()>=sproutLootUntil then sproutField=nil;sproutLootUntil=nil end
+    if sproutToggle.value and not activeSprout and not sproutLootUntil then
+     local sprouts=workspace:FindFirstChild('Sprouts')
+     local prepared=initializeWalk()
+     if sprouts then for _,candidate in ipairs(sprouts:GetChildren()) do
+      if candidate.Name=='Sprout' and candidate.Position then
+       local found=prepared.backend.FieldAt(candidate.Position)
+       if found and found.Name then activeSprout=candidate;sproutField=found.Name;sproutStarted=os.clock();break end
+      end
+     end end
+    end
+    local targetField=sproutField or selectedField.value
+    local field=folder and folder:FindFirstChild(targetField)
     if not field or not field.Position then setFarmStatus('Selected field unavailable');setAutoDig(false);return end
     local prepared=initializeWalk()
     local actualField=prepared.backend.FieldAt(root.Position)
@@ -52142,7 +52398,7 @@ task.spawn(function()
       end
      end end
     end
-    if not avoiding then collectOriginal(selectedField.value) end
+    if not avoiding then collectOriginal(targetField) end
    else
     setAutoDig(false)
     if phase=='return' and maskToggle.value and not usingHoneyMask and state.maskBlockedMode~=mode.value and os.clock()>=maskRetryAt then
