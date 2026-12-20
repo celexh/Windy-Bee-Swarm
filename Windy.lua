@@ -833,7 +833,7 @@ function UI:GetBucketZBase(bucket)
         return 400000
     end
 
-    if bucket == self.shellBucket then
+    if bucket == self.shellBucket or (bucket and bucket.isNavIcon) then
         return 0
     end
 
@@ -1044,6 +1044,7 @@ function UI:Destroy()
         end)
     end
 
+    for _,iconBucket in pairs(self.windyNavBuckets or {}) do self:DestroyBucket(iconBucket) end
     self:DestroyBucket(self.shellBucket)
     self:DestroyBucket(self.loadingBucket)
     self:DestroyBucket(self.windyConsoleBucket)
@@ -1062,6 +1063,7 @@ function UI:Destroy()
 end
 
 function UI:ClearAllBuckets()
+    for _,iconBucket in pairs(self.windyNavBuckets or {}) do self:ClearBucket(iconBucket) end
     self:ClearBucket(self.shellBucket)
     self:ClearBucket(self.loadingBucket)
     self:ClearBucket(self.tooltipBucket)
@@ -1075,6 +1077,7 @@ function UI:ClearAllBuckets()
 end
 
 function UI:HideBucket(bucket)
+    if bucket and bucket==self.shellBucket then for _,iconBucket in pairs(self.windyNavBuckets or {}) do self:HideBucket(iconBucket) end end
     if not bucket then
         return
     end
@@ -1430,9 +1433,13 @@ function UI:CreateImage(bucket, data, x, y, w, h, transparency)
         self:SetDrawingProperty(image, "Position", Vector2.new(tx, ty))
         self:SetDrawingProperty(image, "Size", Vector2.new(tw, th))
         self:SetDrawingZIndex(image, 80000, bucket)
-        self:SetDrawingProperty(image, "Visible", not (bucket and bucket.deferVisible))
+        if not (bucket and bucket.deferVisible) then self:SetDrawingProperty(image, "Visible", true) end
         self:SetDrawingProperty(image, "Transparency", self:GetRenderTransparency(transparency or 1), 0.001)
-        self:SetDrawingProperty(image, "Data", data)
+        self.imageDataCache = self.imageDataCache or setmetatable({}, {__mode="k"})
+        if self.imageDataCache[image] ~= data then
+            image.Data = data
+            self.imageDataCache[image] = data
+        end
     end)
 
     if not applied then
@@ -7065,36 +7072,26 @@ function UI:DrawDropdown(bucket,control,x,y,w,h)
  self:CreateLine(bucket,x+w-13,by+17,x+w-9,by+13,Theme.textMuted,1,1)
 end
 function UI:WindyIcon(bucket,name,x,y,color)
- -- The same outline symbols as the approved preview, drawn without images.
  local n=string.lower(name)
  local function line(points)
   for i=2,#points do
    local a,b=points[i-1],points[i]
-   self:CreateLine(bucket,x+(a[1]-12)*.72,y+(a[2]-12)*.72,x+(b[1]-12)*.72,y+(b[2]-12)*.72,color,1,1)
+   self:CreateLine(bucket,x+(a[1]-12)*.76,y+(a[2]-12)*.76,x+(b[1]-12)*.76,y+(b[2]-12)*.76,color,1,1.5)
   end
  end
- local function circle(cx,cy,r)self:CreateCircle(bucket,x+(cx-12)*.72,y+(cy-12)*.72,r*.72,color,1,false,1)end
+ local function circle(cx,cy,r)self:CreateCircle(bucket,x+(cx-12)*.76,y+(cy-12)*.76,r*.76,color,1,false,1.5)end
  if n=="home" or n=="dashboard" then
-  line({{3,10},{12,3},{21,10}});line({{5,9},{5,21},{10,21},{10,15},{14,15},{14,21},{19,21},{19,9}})
- elseif n=="farming"then
-  line({{5,19},{4,14},{6,9},{11,6},{20,4},{19,12},{16,17},{11,20},{5,19}});line({{5,19},{14,10}});line({{9,15},{14,15}})
- elseif n=="combat"then
-  line({{3,3},{7,3},{20,17},{17,20},{3,7},{3,3}});line({{16,3},{21,3},{21,7},{16,12}});line({{3,21},{10,14}});line({{2,17},{7,22}});line({{15,17},{20,12}})
- elseif n=="quests"then
-  line({{8,4},{5,4},{5,21},{19,21},{19,4},{16,4}});line({{9,3},{15,3},{15,7},{9,7},{9,3}});line({{9,12},{15,12}});line({{9,16},{14,16}})
- elseif n=="planters"then
-  line({{5,13},{19,13},{16,21},{8,21},{5,13}});line({{12,13},{12,5},{16,3},{20,4},{19,7},{15,9},{12,8}});line({{12,11},{7,9},{4,5},{7,3},{10,5},{12,9}})
- elseif n=="toys"or n=="toys & items"then
-  line({{3,8},{21,8},{21,13},{3,13},{3,8}});line({{5,13},{5,21},{19,21},{19,13}});line({{12,8},{12,21}});line({{12,8},{8,3},{5,3},{4,5},{6,8}});line({{12,8},{16,3},{19,3},{20,5},{18,8}})
- elseif n=="rbc"then
-  line({{5,7},{19,7},{19,20},{5,20},{5,7}});line({{9,7},{9,3},{15,3},{15,7}});line({{2,10},{2,16}});line({{22,10},{22,16}});line({{8,11},{10,11}});line({{14,11},{16,11}});line({{9,16},{15,16}})
- elseif n=="webhook"then
-  circle(7,5,3);circle(18,14,3);circle(6,20,3);line({{9,7},{16,12}});line({{15,17},{9,19}});line({{6,8},{6,17}})
- elseif n=="settings"then
-  line({{3,7},{7,7}});line({{11,7},{21,7}});line({{3,17},{13,17}});line({{17,17},{21,17}});circle(9,7,2);circle(15,17,2)
- elseif n=="wind"then
-  line({{1,8},{19,8},{22,6},{23,3},{21,1},{18,1},{16,3},{16,4}})
-  line({{1,13},{25,13}});line({{1,18},{15,18},{19,20},{19,23},{17,25},{14,25}})
+  line({{3,10},{12,3},{21,10}});line({{5,9},{5,20},{10,20},{10,15},{14,15},{14,20},{19,20},{19,9}})
+ elseif n=="farming" then
+  line({{5,19},{4,14},{6,9},{11,6},{20,4},{19,12},{16,17},{11,20},{5,19}});line({{5,19},{15,9}})
+ elseif n=="combat" then
+  line({{3,3},{7,3},{20,17},{17,20},{3,7},{3,3}});line({{21,3},{17,3},{4,17},{7,20},{21,7},{21,3}});line({{2,16},{8,22}});line({{16,22},{22,16}})
+ elseif n=="dispensers" then
+  line({{6,4},{18,4},{19,7},{19,20},{5,20},{5,7},{6,4}});line({{5,9},{19,9}});line({{10,10},{14,10},{14,12},{10,12},{10,10}});line({{12,14},{10,17},{11,19},{13,19},{14,17},{12,14}})
+ elseif n=="settings" then
+  line({{3,6},{8,6}});line({{12,6},{21,6}});circle(10,6,2);line({{3,12},{14,12}});line({{18,12},{21,12}});circle(16,12,2);line({{3,18},{6,18}});line({{10,18},{21,18}});circle(8,18,2)
+ elseif n=="wind" then
+  line({{1,8},{19,8},{22,6},{23,3},{21,1},{18,1},{16,3},{16,4}});line({{1,13},{25,13}});line({{1,18},{15,18},{19,20},{19,23},{17,25},{14,25}})
  else
   circle(12,12,6);line({{8,12},{16,12}});line({{12,8},{12,16}})
  end
@@ -7288,8 +7285,72 @@ end
 function UI:RegisterShellHitboxes()self:WindyShell(nil)end
 function UI:BuildShell()
  self.shellRebuilds=(self.shellRebuilds or 0)+1
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
  self:BeginBucket(self.shellBucket);self.renderAlpha=self.uiAlpha
  self:WindyShell(self.shellBucket);self:EndBucket(self.shellBucket)
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
 end
 -- WINDY APPEARANCE BEGIN
 function UI:WindyApplyAccent(hex)
@@ -7944,6 +8005,8 @@ return function(host)
   end
  end
  local fields={WalkSpeed={"float","Walkspeed"},JumpPower={"float","JumpPower"},JumpHeight={"float","JumpHeight"},HipHeight={"float","HipHeight"},AutoRotate={"byte","AutoRotate"},Jump={"byte","Jump"}}
+ local discoveredImages={}
+ local imageRetry={}
  local walkingFactory
  local walkingSource=host.readfile("Windy-1/Windy-1.matcha.walk.luau")
  assert(host.loadstring("_G.__WindyWalkingFactory=(function()\n"..walkingSource.."\nend)()"))()
@@ -7992,8 +8055,21 @@ return function(host)
     return host.Vector3.new(host.memory_read("float",address),host.memory_read("float",address+4),host.memory_read("float",address+8))
    end
    if key=="Texture"and(class=="Decal"or class=="Texture")and textureOffsets.Decal_Texture then return content(textureOffsets.Decal_Texture)end
-   if key=="Image" and (class=="ImageButton" or class=="ImageLabel") and guiOffsets.Image then
-    return content(guiOffsets.Image)
+   if key=="Image" and (class=="ImageButton" or class=="ImageLabel") then
+    local function imageAt(offset)
+     if not offset then return nil end
+     local ok,value=pcall(content,offset)
+     if ok and type(value)=="string" and (value:match("^rbxassetid://%d+$") or value:match("^https?://www%.roblox%.com/asset/%?id=%d+$")) then return value end
+    end
+    local known=imageAt(guiOffsets.Image) or imageAt(discoveredImages[class])
+    if known then return known end
+    if host.os.clock()<(imageRetry[object.Address] or 0) then return "" end
+    imageRetry[object.Address]=host.os.clock()+10
+    for offset=0x300,0xA00,8 do
+     local value=imageAt(offset)
+     if value then discoveredImages[class]=offset;return value end
+    end
+    return ""
    end
    if isA(object,"GuiObject")then
     if(key=="Size"or key=="Position")and guiOffsets[key]then
@@ -8471,7 +8547,7 @@ return function(host)
   layouts[#layouts+1]={power=power,array=24,nodes=32}
   layouts[#layouts+1]={power=power,array=16,nodes=24}
  end
- local reader={root=nil,snapshot=nil,last=-math.huge,rootSlots=128,reads=0,fieldCache={},refreshing=false,layout=layouts[1]}
+ local reader={root=nil,snapshot=nil,last=-math.huge,rootSlots=128,reads=0,fieldCache={},refreshing=false,layout=layouts[1],stringTag=6,tableTag=7}
  local function pointer(value)return type(value)=="number"and value>65536 and value<281474976710656 end
  local function number(address)return host.memory_read("double",address)end
  local function stringAt(address)
@@ -8499,7 +8575,7 @@ return function(host)
     local address=nodePointer+i*32
     local tag=bit32.band(host.memory_read("int",address+28),15)
     local key
-    if tag==6 then key=stringAt(host.memory_read("uintptr",address+16))
+    if tag==reader.stringTag then key=stringAt(host.memory_read("uintptr",address+16))
     elseif tag==3 then key=number(address+16)
     elseif tag==1 then key=host.memory_read("int",address+16)~=0 end
     if key~=nil and(depth~=0 or selector==nil or key==selector)then local value=decodeValue(address,depth+1);if value~=nil then output[key]=value end end
@@ -8528,8 +8604,8 @@ return function(host)
    if tag==0 then return nil
    elseif tag==1 then return host.memory_read("int",address)~=0
    elseif tag==3 then return number(address)
-   elseif tag==6 then return stringAt(host.memory_read("uintptr",address))
-   elseif tag==7 then return decodeTable(host.memory_read("uintptr",address),depth)
+   elseif tag==reader.stringTag then return stringAt(host.memory_read("uintptr",address))
+   elseif tag==reader.tableTag then return decodeTable(host.memory_read("uintptr",address),depth)
    elseif tag==5 then return host.Vector3.new(host.memory_read("float",address),host.memory_read("float",address+4),host.memory_read("float",address+8))end
    return nil
   end
@@ -8557,8 +8633,8 @@ return function(host)
   if tag==0 then return nil
   elseif tag==1 then return host.memory_read("int",slot)~=0
   elseif tag==3 then return number(slot)
-  elseif tag==6 then return stringAt(host.memory_read("uintptr",slot))
-  elseif tag==7 then return self:ReadObject(host.memory_read("uintptr",slot))
+  elseif tag==reader.stringTag then return stringAt(host.memory_read("uintptr",slot))
+  elseif tag==reader.tableTag then return self:ReadObject(host.memory_read("uintptr",slot))
   end
   return decodeRoot(nil,0,address,key)[key]
  end
@@ -8571,12 +8647,12 @@ return function(host)
    cache={nodes=nodes,power=power,fields={}};self.fieldCache[object]=cache
   end
   local hit=cache.fields[key]
-  if hit and bit32.band(host.memory_read("int",hit+28),15)==6 and stringAt(host.memory_read("uintptr",hit+16))==key then return hit end
+  if hit and bit32.band(host.memory_read("int",hit+28),15)==self.stringTag and stringAt(host.memory_read("uintptr",hit+16))==key then return hit end
   cache.fields[key]=nil
   for i=0,2^power-1 do
    local address=nodes+i*32
    local tag=bit32.band(host.memory_read("int",address+28),15)
-   if tag==6 then
+   if tag==reader.stringTag then
     local found=stringAt(host.memory_read("uintptr",address+16))
     if found~=nil then
      cache.fields[found]=address
@@ -8595,7 +8671,7 @@ return function(host)
   local yieldAllowed=type(coroutine.isyieldable)=="function"and coroutine.isyieldable()
   for i=0,2^power-1 do
    local slot=nodes+i*32
-   if bit32.band(host.memory_read("int",slot+28),15)==6 and host.memory_read("int",slot+12)==7 then
+   if bit32.band(host.memory_read("int",slot+28),15)==self.stringTag and host.memory_read("int",slot+12)==self.tableTag then
     local key=stringAt(host.memory_read("uintptr",slot+16))
     local item=host.memory_read("uintptr",slot)
     if key and pointer(item)then
@@ -8609,16 +8685,20 @@ return function(host)
  end
  function reader:Discover(candidates)
   local started=host.os.clock()
-  if host.print then host.print("[Windy stats] Player scan START")end
   candidates=candidates or host.getgc("FullReset")
-  if host.print then host.print("[Windy stats] Player scan GC done",host.os.clock()-started,#candidates)end
   local player=host.game:GetService("Players").LocalPlayer
   for _,entry in candidates do
-   if entry.key=="FullReset"and entry.vtt==8 then
+   -- Matcha reports the function's type independently of its VM tag; tags
+   -- can change between client versions. The table checks below still verify
+   -- the candidate belongs to the current player before it is used.
+   if entry.key=="FullReset"and (entry.type=="function" or entry.vtt==8) then
     local closure=host.memory_read("uintptr",entry.addr)
     local reference=host.memory_read("uintptr",closure+32)
-    local valueAddress=host.memory_read("int",closure+44)==16 and host.memory_read("uintptr",reference+8)or closure+32
+    local upvalueTag=host.memory_read("int",closure+44)
+    local valueAddress=(upvalueTag==15 or upvalueTag==16) and host.memory_read("uintptr",reference+8)or closure+32
     local object=host.memory_read("uintptr",valueAddress)
+    local rootTag=host.memory_read("int",valueAddress+12)
+    self.tableTag=rootTag==6 and 6 or 7;self.stringTag=self.tableTag-1
     if pointer(object)then
      for _,layout in ipairs(layouts)do
       self.layout=layout;self.fieldCache={}
@@ -8629,30 +8709,30 @@ return function(host)
        if self:ReadObjectPath(object,{"UserId"})~=player.UserId then return nil end
        for _,key in {"Eggs","Totals"}do
         local field=self:FieldAddress(object,key)
-        if not field or host.memory_read("int",field+12)~=7 then return nil end
+        if not field or host.memory_read("int",field+12)~=self.tableTag then return nil end
        end
        local questsField=self:FieldAddress(object,"Quests")
-       local quests=questsField and host.memory_read("int",questsField+12)==7 and host.memory_read("uintptr",questsField)
+       local quests=questsField and host.memory_read("int",questsField+12)==self.tableTag and host.memory_read("uintptr",questsField)
        local activeField=quests and self:FieldAddress(quests,"Active")
-       local active=activeField and host.memory_read("int",activeField+12)==7 and host.memory_read("uintptr",activeField)
+       local active=activeField and host.memory_read("int",activeField+12)==self.tableTag and host.memory_read("uintptr",activeField)
        if pointer(active)then
         local count=host.memory_read("int",active+8)
         if type(count)~="number"or count<0 or count>32768 then return nil end
         if count>0 then
          local array=host.memory_read("uintptr",active+layout.array)
-         if not pointer(array)or host.memory_read("int",array+12)~=7 then return nil end
+         if not pointer(array)or host.memory_read("int",array+12)~=self.tableTag then return nil end
          local first=host.memory_read("uintptr",array)
          if not pointer(first)or type(self:ReadObjectPath(first,{"Name"}))~="string"then return nil end
         end
        end
        return nodes,2^power
       end)
-      if ok and nodes then self.valueAddress=valueAddress;self.root=nodes;self.rootSlots=slots;if host.print then host.print("[Windy stats] Player scan END",host.os.clock()-started,"layout",layout.power)end;return end
+      if ok and nodes then self.valueAddress=valueAddress;self.root=nodes;self.rootSlots=slots;return end
      end
     end
    end
   end
-  if host.print then host.print("[Windy stats] Player scan FAILED",host.os.clock()-started)end
+  host.warn("[Windy GC] Player stats (FullReset): no candidate passed validation; candidates="..tostring(#candidates))
   assert(false,"Windy could not identify a validated live player stat table")
  end
  function reader:Get(path,force)
@@ -8694,11 +8774,11 @@ return function(host)
    local tag=host.memory_read("int",address+12)
    if index==#keys then
     if tag==3 then return host.memory_read("double",address)end
-    if tag==6 then return stringAt(host.memory_read("uintptr",address))end
+    if tag==reader.stringTag then return stringAt(host.memory_read("uintptr",address))end
     if tag==1 then return host.memory_read("int",address)~=0 end
     return nil
    end
-   if tag~=7 then return nil end
+   if tag~=self.tableTag then return nil end
    object=host.memory_read("uintptr",address)
   end
  end
@@ -8708,13 +8788,13 @@ return function(host)
    if not address then return nil end
    local tag=host.memory_read("int",address+12)
    if index==#path then
-    if tag==7 then return self:ReadObject(host.memory_read("uintptr",address))end
+    if tag==self.tableTag then return self:ReadObject(host.memory_read("uintptr",address))end
     if tag==3 then return host.memory_read("double",address)end
-    if tag==6 then return stringAt(host.memory_read("uintptr",address))end
+    if tag==reader.stringTag then return stringAt(host.memory_read("uintptr",address))end
     if tag==1 then return host.memory_read("int",address)~=0 end
     return nil
    end
-   if tag~=7 then return nil end
+   if tag~=self.tableTag then return nil end
    object=host.memory_read("uintptr",address)
   end
  end
@@ -9367,16 +9447,6 @@ return function(runtime,host)
    if waitReady then env.task.wait(.05)end
   end
   return nil
- end
- function backend:TokenTrace(stage,token)
-  local metrics=self.collectionMetrics
-  if stage=="begin"then metrics.attempts+=1 elseif stage=="near"then metrics.reached+=1 elseif stage=="removed"then metrics.removed+=1 end
-  local character=env.game:GetService("Players").LocalPlayer.Character
-  local root=character and character:FindFirstChild("HumanoidRootPart")
-  local position=token.Position
-  local distance=root and position and(root.Position-position).Magnitude
-  metrics.events[#metrics.events+1]={stage=stage,time=host.os.clock(),distance=distance}
-  if #metrics.events>40 then table.remove(metrics.events,1)end
  end
  function backend:StartupStage(message)
   local current=host._G.__WindyObsidianCurrent
@@ -44105,7 +44175,31 @@ local cloudCooldownUntil=0
 local gameApi={BuffTile=function()return nil end}
 local function secureCall(fn,...)return fn(...)end
 local function getFieldAt(point)return WindyMatchaBackend.FieldAt(point)end
-local function isPathClear()return false end
+-- Ordinary gathering stays in its current field; explicit loot travel is exempt.
+local function outsideGatherField(token,options)
+ if options.ignorefield or not currentFieldName then return false end
+ local pos=WindyMatchaBackend:TargetPosition(token)
+ if not pos then return true end
+ local field=getFieldAt(pos)
+ return not field or field.Name~=currentFieldName
+end
+local function isPathClear(target,avoid,allowInside)
+ local root=getRootPart();if not root or not target or not avoid then return false end
+ local origin=root.Position;local offset=target-origin;local magnitude=offset.Magnitude
+ for point,radius in pairs(avoid) do
+  local position=WindyMatchaBackend:AvoidPosition(point)
+  if position then
+   if (target-position).Magnitude<radius then return true end
+   if not allowInside or (origin-position).Magnitude>radius then
+    if magnitude>0 then
+     local closest=origin+offset*math.clamp((position-origin):Dot(offset)/(magnitude*magnitude),0,1)
+     if (position-closest).Magnitude<radius then return true end
+    end
+   end
+  end
+ end
+ return false
+end
 local questTasks={items=nil}
 function questTasks:check(point)
  if not self.items or #self.items==0 then return true end
@@ -44160,7 +44254,7 @@ local cfg = {
 		farmmarks = false,
 		farmmeteorshowers = false,
 		farmprecise = true,
-		farmprecisemark = true,
+		farmprecisemark = false,
 		trackprecise = false,
 		precisemin = 30,
 		farmpuppyball = true,
@@ -44942,6 +45036,7 @@ end
 			if not (not flameOverride and not opts.loot) then
 				if not opts.combo then
 					for k in pairs(tracked.tokenlink) do
+     if outsideGatherField(k,opts) then continue end
 						if not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6 then
 							if not opts.ignorefield or getFieldAt(k.Position) then
 								if opts.ignorefield then
@@ -44968,12 +45063,13 @@ end
 					end
 
 					for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
+     if outsideGatherField(k,opts) then continue end
+ if not WindyMatchaBackend:TargetPosition(k) then continue end
 						tokenIsCached = k.Name == true
-						icon = WindyMatchaBackend:TokenIcon(k,false)
+     icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
 
-						if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
+						if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
 							tokenDistance = distanceTo(k.Position, true)
 
 							if not opts.ignoreprio and (not bestToken or tokenDistance < bestToken.d) and not ((not tokenIsCached or not k.Rainbow) and not (not tokenIsCached and k:FindFirstChild("Spots") or not ((not opts.loot or not tokenPriority.sprout[string.match(icon, "%d+")]) and not (not opts.loot and tokenPriority.autofarm[string.match(icon, "%d+")])))) then
@@ -45011,7 +45107,7 @@ end
 								for k in pairs(tracked.clouds) do
          local cloudPlane=k and k:FindFirstChild("Plane")
          if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
-									if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+									if not (((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField)) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
 										cloudDistance = distanceTo(cloudPlane.Position, true)
 
 										if not bestTarget or cloudDistance < bestTarget.d then
@@ -45030,7 +45126,7 @@ end
 							for k in pairs(tracked.fuzzbombs) do
                                 local plane=k:FindFirstChild("Plane")
                                 if not plane or not WindyMatchaBackend:TargetPosition(plane) then tracked.fuzzbombs[k]=nil;continue end
-								if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
+								if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
 									fuzzDistance = distanceTo(k.Plane.Position, true)
 
 									if not bestTarget or fuzzDistance < bestTarget.d then
@@ -45093,7 +45189,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -45135,7 +45231,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -45179,7 +45275,7 @@ end
 											end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 												joinedCluster = nil
 
 												for k2, cluster in pairs(flameClusters) do
@@ -45224,7 +45320,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -45268,7 +45364,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -45304,7 +45400,7 @@ end
 							for k in pairs(tracked.triangulate) do
 								local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 								if not __WindyTargetPosition then tracked.triangulate[k]=nil;continue end
-								if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+								if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 									return "Triangulate"
 								end
 							end
@@ -45319,7 +45415,7 @@ end
 						for k in pairs(tracked.leaves) do
 							local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 							if not __WindyTargetPosition then tracked.leaves[k]=nil;continue end
-							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 								leafDistance = distanceTo(__WindyTargetPosition, true)
 
 								if not bestTarget or leafDistance < bestTarget.d then
@@ -45344,6 +45440,7 @@ end
 
 					if not (os.clock() - time > 30 or comboamount2.amount < comboamount) then
 						for k in pairs(tracked.tokenlink) do
+     if outsideGatherField(k,opts) then continue end
 							if not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6 then
 								if not opts.ignorefield or getFieldAt(k.Position) then
 									if opts.ignorefield then
@@ -45370,12 +45467,13 @@ end
 						end
 
 						for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
+     if outsideGatherField(k,opts) then continue end
+ if not WindyMatchaBackend:TargetPosition(k) then continue end
 							tokenIsCached = k.Name == true
-							icon = WindyMatchaBackend:TokenIcon(k,false)
+     icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
 
-							if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
+							if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
 								tokenDistance = distanceTo(k.Position, true)
 
 								if not opts.ignoreprio and (not bestToken or tokenDistance < bestToken.d) and not ((not tokenIsCached or not k.Rainbow) and not (not tokenIsCached and k:FindFirstChild("Spots") or not ((not opts.loot or not tokenPriority.sprout[string.match(icon, "%d+")]) and not (not opts.loot and tokenPriority.autofarm[string.match(icon, "%d+")])))) then
@@ -45413,7 +45511,7 @@ end
 									for k in pairs(tracked.clouds) do
          local cloudPlane=k and k:FindFirstChild("Plane")
          if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
-										if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+										if not (((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField)) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
 											cloudDistance = distanceTo(cloudPlane.Position, true)
 
 											if not bestTarget or cloudDistance < bestTarget.d then
@@ -45432,7 +45530,7 @@ end
 								for k in pairs(tracked.fuzzbombs) do
                                 local plane=k:FindFirstChild("Plane")
                                 if not plane or not WindyMatchaBackend:TargetPosition(plane) then tracked.fuzzbombs[k]=nil;continue end
-									if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
+									if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
 										fuzzDistance = distanceTo(k.Plane.Position, true)
 
 										if not bestTarget or fuzzDistance < bestTarget.d then
@@ -45495,7 +45593,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -45537,7 +45635,7 @@ end
 											end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 												joinedCluster = nil
 
 												for k2, cluster in pairs(flameClusters) do
@@ -45581,7 +45679,7 @@ end
 												end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-												if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+												if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 													joinedCluster = nil
 
 													for k2, cluster in pairs(flameClusters) do
@@ -45626,7 +45724,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -45670,7 +45768,7 @@ end
 											end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 												joinedCluster = nil
 
 												for k2, cluster in pairs(flameClusters) do
@@ -45706,7 +45804,7 @@ end
 								for k in pairs(tracked.triangulate) do
 									local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 									if not __WindyTargetPosition then tracked.triangulate[k]=nil;continue end
-									if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+									if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 										return "Triangulate"
 									end
 								end
@@ -45721,7 +45819,7 @@ end
 							for k in pairs(tracked.leaves) do
 								local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 								if not __WindyTargetPosition then tracked.leaves[k]=nil;continue end
-								if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+								if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 									leafDistance = distanceTo(__WindyTargetPosition, true)
 
 									if not bestTarget or leafDistance < bestTarget.d then
@@ -45769,6 +45867,7 @@ end
 
 				if not bestTarget then
 					for k in pairs(tracked.tokenlink) do
+     if outsideGatherField(k,opts) then continue end
 						if not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6 then
 							if not opts.ignorefield or getFieldAt(k.Position) then
 								if opts.ignorefield then
@@ -45795,12 +45894,13 @@ end
 					end
 
 					for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
+     if outsideGatherField(k,opts) then continue end
+ if not WindyMatchaBackend:TargetPosition(k) then continue end
 						tokenIsCached = k.Name == true
-						icon = WindyMatchaBackend:TokenIcon(k,false)
+     icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
 
-						if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
+						if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
 							tokenDistance = distanceTo(k.Position, true)
 
 							if not opts.ignoreprio and (not bestToken or tokenDistance < bestToken.d) and not ((not tokenIsCached or not k.Rainbow) and not (not tokenIsCached and k:FindFirstChild("Spots") or not ((not opts.loot or not tokenPriority.sprout[string.match(icon, "%d+")]) and not (not opts.loot and tokenPriority.autofarm[string.match(icon, "%d+")])))) then
@@ -45838,7 +45938,7 @@ end
 								for k in pairs(tracked.clouds) do
          local cloudPlane=k and k:FindFirstChild("Plane")
          if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
-									if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+									if not (((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField)) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
 										cloudDistance = distanceTo(cloudPlane.Position, true)
 
 										if not bestTarget or cloudDistance < bestTarget.d then
@@ -45857,7 +45957,7 @@ end
 							for k in pairs(tracked.fuzzbombs) do
                                 local plane=k:FindFirstChild("Plane")
                                 if not plane or not WindyMatchaBackend:TargetPosition(plane) then tracked.fuzzbombs[k]=nil;continue end
-								if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
+								if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
 									fuzzDistance = distanceTo(k.Plane.Position, true)
 
 									if not bestTarget or fuzzDistance < bestTarget.d then
@@ -45920,7 +46020,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -45962,7 +46062,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -46006,7 +46106,7 @@ end
 											end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 												joinedCluster = nil
 
 												for k2, cluster in pairs(flameClusters) do
@@ -46051,7 +46151,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -46095,7 +46195,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -46131,7 +46231,7 @@ end
 							for k in pairs(tracked.triangulate) do
 								local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 								if not __WindyTargetPosition then tracked.triangulate[k]=nil;continue end
-								if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+								if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 									return "Triangulate"
 								end
 							end
@@ -46146,7 +46246,7 @@ end
 						for k in pairs(tracked.leaves) do
 							local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 							if not __WindyTargetPosition then tracked.leaves[k]=nil;continue end
-							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 								leafDistance = distanceTo(__WindyTargetPosition, true)
 
 								if not bestTarget or leafDistance < bestTarget.d then
@@ -46216,7 +46316,7 @@ end
 								end
 
 								if preciseKind then
-									if not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										preciseDistance = distanceTo(k.Position, true)
 
 										if not bestPrecise or preciseDistance < bestPrecise.d then
@@ -46268,7 +46368,7 @@ end
 								end
 
 								if precise2Kind then
-									if not ((not opts.ignorefield or getFieldAt(preciseMark.Position)) and not (not opts.ignorefield and getFieldAt(preciseMark.Position) == currentField) or not (not opts.avoid or not isPathClear(preciseMark.Position, opts.avoid))) then
+									if not (((not opts.ignorefield or getFieldAt(preciseMark.Position)) and not (not opts.ignorefield and getFieldAt(preciseMark.Position) == currentField)) or not (not opts.avoid or not isPathClear(preciseMark.Position, opts.avoid))) then
 										precise2Distance = distanceTo(preciseMark.Position, true)
 
 										if not bestPrecise or precise2Distance < bestPrecise.d then
@@ -46291,7 +46391,7 @@ end
 							if showerArrival < start + 1.9 then
 								showerScore = start + showerWalkTime + (start + 1.9 - showerArrival)
 
-								if (not bestTarget or showerScore < bestTarget.score) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								if (not bestTarget or showerScore < bestTarget.score) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 									bestTarget = { v = k, score = showerScore }
 								end
 							end
@@ -46300,7 +46400,7 @@ end
 						for k in pairs(tracked.showers) do
 							start2 = k.Name == true and k.Start or k.Transparency
 
-							if (not bestTarget or start2 < bestTarget.t) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+							if (not bestTarget or start2 < bestTarget.t) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 								bestTarget = { t = start2, v = k }
 							end
 						end
@@ -46317,6 +46417,7 @@ end
 
 				if not (not autofarm.farmdupedtokens and not opts.dupedtokensquest) then
 					for k, smileyEntry in pairs(tracked.dupedsmiley) do
+     if outsideGatherField(k,opts) then continue end
 						if type(k) == "number" then
 							k = smileyEntry
 						end
@@ -46324,7 +46425,7 @@ end
 						target3 = k.Position - Vector3.new(0, 10, 0)
 						now = os.clock()
 						start3 = k.Name == true and k.Start or smileyEntry
-						if not (cfg.autofarm.smileytime < now - start3) or (not opts.ignorefield or getFieldAt(target3)) and not (not opts.ignorefield and getFieldAt(target3) == currentField) or not (not opts.avoid or not isPathClear(target3, opts.avoid)) then
+						if not (cfg.autofarm.smileytime < now - start3) or ((not opts.ignorefield or getFieldAt(target3)) and not (not opts.ignorefield and getFieldAt(target3) == currentField)) or not (not opts.avoid or not isPathClear(target3, opts.avoid)) then
 							continue
 						end
 						return "Duped Smiley", k
@@ -46332,6 +46433,7 @@ end
 
 					if not buffs.Bear then
 						for k, bearEntry in pairs(tracked.dupedbear) do
+     if outsideGatherField(k,opts) then continue end
 							if type(k) == "number" then
 								k = bearEntry
 							end
@@ -46339,7 +46441,7 @@ end
 							target2 = k.Position - Vector3.new(0, 10, 0)
 							now2 = os.clock()
 							start4 = k.Name == true and k.Start or bearEntry
-							if now2 - start4 > 10 and not ((not opts.ignorefield or getFieldAt(target2)) and not (not opts.ignorefield and getFieldAt(target2) == currentField) or not (not opts.avoid or not isPathClear(target2, opts.avoid))) then
+							if now2 - start4 > 10 and not (((not opts.ignorefield or getFieldAt(target2)) and not (not opts.ignorefield and getFieldAt(target2) == currentField)) or not (not opts.avoid or not isPathClear(target2, opts.avoid))) then
 								return "Duped Bear", k
 							end
 						end
@@ -46372,6 +46474,7 @@ end
 
 				if not (not autofarm.farmdupedtokens and not opts.dupedtokensquest) then
 					for k, dupedtoken in pairs(tracked.dupedtokens) do
+     if outsideGatherField(k,opts) then continue end
 						if type(k) == "number" then
 							k = dupedtoken
 						end
@@ -46390,7 +46493,7 @@ end
 								end
 							end
 
-							if not ((not opts.ignorefield or getFieldAt(target)) and not (not opts.ignorefield and getFieldAt(target) == currentField) or not (not opts.avoid or not isPathClear(target, opts.avoid))) then
+							if not (((not opts.ignorefield or getFieldAt(target)) and not (not opts.ignorefield and getFieldAt(target) == currentField)) or not (not opts.avoid or not isPathClear(target, opts.avoid))) then
 								dupedDistance = distanceTo(target, true)
 
 								if not bestTarget or dupedDistance < bestTarget.d then
@@ -46405,9 +46508,9 @@ end
 					end
 				end
 
-				if not (not autofarm.farmpuppyball or not (not buffs.ReindeerFetch or buffs.ReindeerFetch.Text.Text ~= "x10" or buffs.ReindeerFetch.Percent.Size.Y.Scale < 0.5)) then
+				if autofarm.farmpuppyball then
 					for k in pairs(tracked.puppyball) do
-						if not touchedMarks[k] and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+						if not touchedMarks[k] and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 							return "Puppy Ball", k
 						end
 					end
@@ -46423,7 +46526,7 @@ end
 							if coconutArrival < start6 + 2.4 then
 								coconutScore = start6 + coconutWalkTime + (start6 + 2.4 - coconutArrival)
 
-								if (not bestTarget or coconutScore < bestTarget.score) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								if (not bestTarget or coconutScore < bestTarget.score) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 									bestTarget = { v = k, score = coconutScore }
 								end
 							end
@@ -46457,6 +46560,7 @@ end
 
 				if not opts.blooms or not (not opts.origin and not opts.range and (not autofarm.autoscorchingstar or not buffs["Scorching Star Aura"])) then
 					for k in pairs(tracked.tokenlink) do
+     if outsideGatherField(k,opts) then continue end
 						if not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6 then
 							if not opts.ignorefield or getFieldAt(k.Position) then
 								if opts.ignorefield then
@@ -46483,12 +46587,13 @@ end
 					end
 
 					for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
+     if outsideGatherField(k,opts) then continue end
+ if not WindyMatchaBackend:TargetPosition(k) then continue end
 						tokenIsCached = k.Name == true
-						icon = WindyMatchaBackend:TokenIcon(k,false)
+     icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
 
-						if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
+						if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
 							tokenDistance = distanceTo(k.Position, true)
 
 							if not opts.ignoreprio and (not bestToken or tokenDistance < bestToken.d) and not ((not tokenIsCached or not k.Rainbow) and not (not tokenIsCached and k:FindFirstChild("Spots") or not ((not opts.loot or not tokenPriority.sprout[string.match(icon, "%d+")]) and not (not opts.loot and tokenPriority.autofarm[string.match(icon, "%d+")])))) then
@@ -46526,7 +46631,7 @@ end
 								for k in pairs(tracked.clouds) do
          local cloudPlane=k and k:FindFirstChild("Plane")
          if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
-									if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+									if not (((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField)) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
 										cloudDistance = distanceTo(cloudPlane.Position, true)
 
 										if not bestTarget or cloudDistance < bestTarget.d then
@@ -46545,7 +46650,7 @@ end
 							for k in pairs(tracked.fuzzbombs) do
                                 local plane=k:FindFirstChild("Plane")
                                 if not plane or not WindyMatchaBackend:TargetPosition(plane) then tracked.fuzzbombs[k]=nil;continue end
-								if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
+								if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
 									fuzzDistance = distanceTo(k.Plane.Position, true)
 
 									if not bestTarget or fuzzDistance < bestTarget.d then
@@ -46608,7 +46713,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -46650,7 +46755,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -46694,7 +46799,7 @@ end
 											end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 												joinedCluster = nil
 
 												for k2, cluster in pairs(flameClusters) do
@@ -46739,7 +46844,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -46783,7 +46888,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -46819,7 +46924,7 @@ end
 							for k in pairs(tracked.triangulate) do
 								local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 								if not __WindyTargetPosition then tracked.triangulate[k]=nil;continue end
-								if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+								if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 									return "Triangulate"
 								end
 							end
@@ -46834,7 +46939,7 @@ end
 						for k in pairs(tracked.leaves) do
 							local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 							if not __WindyTargetPosition then tracked.leaves[k]=nil;continue end
-							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 								leafDistance = distanceTo(__WindyTargetPosition, true)
 
 								if not bestTarget or leafDistance < bestTarget.d then
@@ -46856,7 +46961,7 @@ end
 				for k in pairs(tracked.blooms) do
 					Stem = k:FindFirstChild("Stem")
 
-					if not (not Stem or (not opts.ignorefield or getFieldAt(Stem.Position)) and not (not opts.ignorefield and getFieldAt(Stem.Position) == currentField) or not (not opts.avoid or not isPathClear(Stem.Position, opts.avoid))) then
+					if not (not Stem or ((not opts.ignorefield or getFieldAt(Stem.Position)) and not (not opts.ignorefield and getFieldAt(Stem.Position) == currentField)) or not (not opts.avoid or not isPathClear(Stem.Position, opts.avoid))) then
 						bloomDistance = distanceTo(Stem.Position, true)
 
 						if not bestBloom or bloomDistance < bestBloom.d then
@@ -46867,6 +46972,7 @@ end
 
 				if not bestBloom then
 					for k in pairs(tracked.tokenlink) do
+     if outsideGatherField(k,opts) then continue end
 						if not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6 then
 							if not opts.ignorefield or getFieldAt(k.Position) then
 								if opts.ignorefield then
@@ -46893,12 +46999,13 @@ end
 					end
 
 					for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
+     if outsideGatherField(k,opts) then continue end
+ if not WindyMatchaBackend:TargetPosition(k) then continue end
 						tokenIsCached = k.Name == true
-						icon = WindyMatchaBackend:TokenIcon(k,false)
+     icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
 
-						if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
+						if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
 							tokenDistance = distanceTo(k.Position, true)
 
 							if not opts.ignoreprio and (not bestToken or tokenDistance < bestToken.d) and not ((not tokenIsCached or not k.Rainbow) and not (not tokenIsCached and k:FindFirstChild("Spots") or not ((not opts.loot or not tokenPriority.sprout[string.match(icon, "%d+")]) and not (not opts.loot and tokenPriority.autofarm[string.match(icon, "%d+")])))) then
@@ -46936,7 +47043,7 @@ end
 								for k in pairs(tracked.clouds) do
          local cloudPlane=k and k:FindFirstChild("Plane")
          if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
-									if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+									if not (((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField)) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
 										cloudDistance = distanceTo(cloudPlane.Position, true)
 
 										if not bestTarget or cloudDistance < bestTarget.d then
@@ -46955,7 +47062,7 @@ end
 							for k in pairs(tracked.fuzzbombs) do
                                 local plane=k:FindFirstChild("Plane")
                                 if not plane or not WindyMatchaBackend:TargetPosition(plane) then tracked.fuzzbombs[k]=nil;continue end
-								if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
+								if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
 									fuzzDistance = distanceTo(k.Plane.Position, true)
 
 									if not bestTarget or fuzzDistance < bestTarget.d then
@@ -47018,7 +47125,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -47060,7 +47167,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -47104,7 +47211,7 @@ end
 											end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 												joinedCluster = nil
 
 												for k2, cluster in pairs(flameClusters) do
@@ -47149,7 +47256,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -47193,7 +47300,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -47229,7 +47336,7 @@ end
 							for k in pairs(tracked.triangulate) do
 								local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 								if not __WindyTargetPosition then tracked.triangulate[k]=nil;continue end
-								if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+								if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 									return "Triangulate"
 								end
 							end
@@ -47244,7 +47351,7 @@ end
 						for k in pairs(tracked.leaves) do
 							local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 							if not __WindyTargetPosition then tracked.leaves[k]=nil;continue end
-							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 								leafDistance = distanceTo(__WindyTargetPosition, true)
 
 								if not bestTarget or leafDistance < bestTarget.d then
@@ -47265,6 +47372,7 @@ end
 				opts.range = 25
 
 				for k in pairs(tracked.tokenlink) do
+     if outsideGatherField(k,opts) then continue end
 					if not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6 then
 						if not opts.ignorefield or getFieldAt(k.Position) then
 							if opts.ignorefield then
@@ -47291,12 +47399,13 @@ end
 				end
 
 				for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
+     if outsideGatherField(k,opts) then continue end
+ if not WindyMatchaBackend:TargetPosition(k) then continue end
 					tokenIsCached = k.Name == true
-					icon = WindyMatchaBackend:TokenIcon(k,false)
+     icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
 
-					if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
+					if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
 						tokenDistance = distanceTo(k.Position, true)
 
 						if not opts.ignoreprio and (not bestToken or tokenDistance < bestToken.d) and not ((not tokenIsCached or not k.Rainbow) and not (not tokenIsCached and k:FindFirstChild("Spots") or not ((not opts.loot or not tokenPriority.sprout[string.match(icon, "%d+")]) and not (not opts.loot and tokenPriority.autofarm[string.match(icon, "%d+")])))) then
@@ -47334,7 +47443,7 @@ end
 							for k in pairs(tracked.clouds) do
          local cloudPlane=k and k:FindFirstChild("Plane")
          if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
-								if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+								if not (((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField)) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
 									cloudDistance = distanceTo(cloudPlane.Position, true)
 
 									if not bestTarget or cloudDistance < bestTarget.d then
@@ -47353,7 +47462,7 @@ end
 						for k in pairs(tracked.fuzzbombs) do
                                 local plane=k:FindFirstChild("Plane")
                                 if not plane or not WindyMatchaBackend:TargetPosition(plane) then tracked.fuzzbombs[k]=nil;continue end
-							if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
+							if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
 								fuzzDistance = distanceTo(k.Plane.Position, true)
 
 								if not bestTarget or fuzzDistance < bestTarget.d then
@@ -47416,7 +47525,7 @@ end
 								end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 									joinedCluster = nil
 
 									for k2, cluster in pairs(flameClusters) do
@@ -47458,7 +47567,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -47502,7 +47611,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -47547,7 +47656,7 @@ end
 								end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 									joinedCluster = nil
 
 									for k2, cluster in pairs(flameClusters) do
@@ -47591,7 +47700,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -47627,7 +47736,7 @@ end
 						for k in pairs(tracked.triangulate) do
 							local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 							if not __WindyTargetPosition then tracked.triangulate[k]=nil;continue end
-							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 								return "Triangulate"
 							end
 						end
@@ -47642,7 +47751,7 @@ end
 					for k in pairs(tracked.leaves) do
 						local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 						if not __WindyTargetPosition then tracked.leaves[k]=nil;continue end
-						if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+						if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 							leafDistance = distanceTo(__WindyTargetPosition, true)
 
 							if not bestTarget or leafDistance < bestTarget.d then
@@ -47701,7 +47810,7 @@ end
 										end
 
 										if preciseKind then
-											if not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+											if not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 												preciseDistance = distanceTo(k.Position, true)
 
 												if not bestPrecise or preciseDistance < bestPrecise.d then
@@ -47753,7 +47862,7 @@ end
 										end
 
 										if precise2Kind then
-											if not ((not opts.ignorefield or getFieldAt(preciseMark.Position)) and not (not opts.ignorefield and getFieldAt(preciseMark.Position) == currentField) or not (not opts.avoid or not isPathClear(preciseMark.Position, opts.avoid))) then
+											if not (((not opts.ignorefield or getFieldAt(preciseMark.Position)) and not (not opts.ignorefield and getFieldAt(preciseMark.Position) == currentField)) or not (not opts.avoid or not isPathClear(preciseMark.Position, opts.avoid))) then
 												precise2Distance = distanceTo(preciseMark.Position, true)
 
 												if not bestPrecise or precise2Distance < bestPrecise.d then
@@ -47776,7 +47885,7 @@ end
 									if showerArrival < start + 1.9 then
 										showerScore = start + showerWalkTime + (start + 1.9 - showerArrival)
 
-										if (not bestTarget or showerScore < bestTarget.score) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not bestTarget or showerScore < bestTarget.score) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											bestTarget = { v = k, score = showerScore }
 										end
 									end
@@ -47785,7 +47894,7 @@ end
 								for k in pairs(tracked.showers) do
 									start2 = k.Name == true and k.Start or k.Transparency
 
-									if (not bestTarget or start2 < bestTarget.t) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not bestTarget or start2 < bestTarget.t) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										bestTarget = { t = start2, v = k }
 									end
 								end
@@ -47802,6 +47911,7 @@ end
 
 						if not (not autofarm.farmdupedtokens and not opts.dupedtokensquest) then
 							for k, smileyEntry in pairs(tracked.dupedsmiley) do
+     if outsideGatherField(k,opts) then continue end
 								if type(k) == "number" then
 									k = smileyEntry
 								end
@@ -47809,7 +47919,7 @@ end
 								target3 = k.Position - Vector3.new(0, 10, 0)
 								now = os.clock()
 								start3 = k.Name == true and k.Start or smileyEntry
-								if not (cfg.autofarm.smileytime < now - start3) or (not opts.ignorefield or getFieldAt(target3)) and not (not opts.ignorefield and getFieldAt(target3) == currentField) or not (not opts.avoid or not isPathClear(target3, opts.avoid)) then
+								if not (cfg.autofarm.smileytime < now - start3) or ((not opts.ignorefield or getFieldAt(target3)) and not (not opts.ignorefield and getFieldAt(target3) == currentField)) or not (not opts.avoid or not isPathClear(target3, opts.avoid)) then
 									continue
 								end
 								return "Duped Smiley", k
@@ -47817,6 +47927,7 @@ end
 
 							if not buffs.Bear then
 								for k, bearEntry in pairs(tracked.dupedbear) do
+     if outsideGatherField(k,opts) then continue end
 									if type(k) == "number" then
 										k = bearEntry
 									end
@@ -47824,7 +47935,7 @@ end
 									target2 = k.Position - Vector3.new(0, 10, 0)
 									now2 = os.clock()
 									start4 = k.Name == true and k.Start or bearEntry
-									if now2 - start4 > 10 and not ((not opts.ignorefield or getFieldAt(target2)) and not (not opts.ignorefield and getFieldAt(target2) == currentField) or not (not opts.avoid or not isPathClear(target2, opts.avoid))) then
+									if now2 - start4 > 10 and not (((not opts.ignorefield or getFieldAt(target2)) and not (not opts.ignorefield and getFieldAt(target2) == currentField)) or not (not opts.avoid or not isPathClear(target2, opts.avoid))) then
 										return "Duped Bear", k
 									end
 								end
@@ -47857,6 +47968,7 @@ end
 
 						if not (not autofarm.farmdupedtokens and not opts.dupedtokensquest) then
 							for k, dupedtoken in pairs(tracked.dupedtokens) do
+     if outsideGatherField(k,opts) then continue end
 								if type(k) == "number" then
 									k = dupedtoken
 								end
@@ -47875,7 +47987,7 @@ end
 										end
 									end
 
-									if not ((not opts.ignorefield or getFieldAt(target)) and not (not opts.ignorefield and getFieldAt(target) == currentField) or not (not opts.avoid or not isPathClear(target, opts.avoid))) then
+									if not (((not opts.ignorefield or getFieldAt(target)) and not (not opts.ignorefield and getFieldAt(target) == currentField)) or not (not opts.avoid or not isPathClear(target, opts.avoid))) then
 										dupedDistance = distanceTo(target, true)
 
 										if not bestTarget or dupedDistance < bestTarget.d then
@@ -47890,9 +48002,9 @@ end
 							end
 						end
 
-						if not (not autofarm.farmpuppyball or not (not buffs.ReindeerFetch or buffs.ReindeerFetch.Text.Text ~= "x10" or buffs.ReindeerFetch.Percent.Size.Y.Scale < 0.5)) then
+						if autofarm.farmpuppyball then
 							for k in pairs(tracked.puppyball) do
-								if not touchedMarks[k] and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								if not touchedMarks[k] and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 									return "Puppy Ball", k
 								end
 							end
@@ -47908,7 +48020,7 @@ end
 									if coconutArrival < start6 + 2.4 then
 										coconutScore = start6 + coconutWalkTime + (start6 + 2.4 - coconutArrival)
 
-										if (not bestTarget or coconutScore < bestTarget.score) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not bestTarget or coconutScore < bestTarget.score) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											bestTarget = { v = k, score = coconutScore }
 										end
 									end
@@ -47942,6 +48054,7 @@ end
 
 						if not opts.blooms or not (not opts.origin and not opts.range and (not autofarm.autoscorchingstar or not buffs["Scorching Star Aura"])) then
 							for k in pairs(tracked.tokenlink) do
+     if outsideGatherField(k,opts) then continue end
 								if not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6 then
 									if not opts.ignorefield or getFieldAt(k.Position) then
 										if opts.ignorefield then
@@ -47968,12 +48081,13 @@ end
 							end
 
 							for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
+     if outsideGatherField(k,opts) then continue end
+ if not WindyMatchaBackend:TargetPosition(k) then continue end
 								tokenIsCached = k.Name == true
-								icon = WindyMatchaBackend:TokenIcon(k,false)
+     icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
 
-								if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
+								if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
 									tokenDistance = distanceTo(k.Position, true)
 
 									if not opts.ignoreprio and (not bestToken or tokenDistance < bestToken.d) and not ((not tokenIsCached or not k.Rainbow) and not (not tokenIsCached and k:FindFirstChild("Spots") or not ((not opts.loot or not tokenPriority.sprout[string.match(icon, "%d+")]) and not (not opts.loot and tokenPriority.autofarm[string.match(icon, "%d+")])))) then
@@ -48011,7 +48125,7 @@ end
 										for k in pairs(tracked.clouds) do
          local cloudPlane=k and k:FindFirstChild("Plane")
          if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
-											if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+											if not (((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField)) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
 												cloudDistance = distanceTo(cloudPlane.Position, true)
 
 												if not bestTarget or cloudDistance < bestTarget.d then
@@ -48030,7 +48144,7 @@ end
 									for k in pairs(tracked.fuzzbombs) do
                                 local plane=k:FindFirstChild("Plane")
                                 if not plane or not WindyMatchaBackend:TargetPosition(plane) then tracked.fuzzbombs[k]=nil;continue end
-										if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
+										if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
 											fuzzDistance = distanceTo(k.Plane.Position, true)
 
 											if not bestTarget or fuzzDistance < bestTarget.d then
@@ -48093,7 +48207,7 @@ end
 											end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 												joinedCluster = nil
 
 												for k2, cluster in pairs(flameClusters) do
@@ -48135,7 +48249,7 @@ end
 												end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-												if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+												if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 													joinedCluster = nil
 
 													for k2, cluster in pairs(flameClusters) do
@@ -48179,7 +48293,7 @@ end
 													end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-													if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+													if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 														joinedCluster = nil
 
 														for k2, cluster in pairs(flameClusters) do
@@ -48224,7 +48338,7 @@ end
 											end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 												joinedCluster = nil
 
 												for k2, cluster in pairs(flameClusters) do
@@ -48268,7 +48382,7 @@ end
 												end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-												if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+												if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 													joinedCluster = nil
 
 													for k2, cluster in pairs(flameClusters) do
@@ -48304,7 +48418,7 @@ end
 									for k in pairs(tracked.triangulate) do
 										local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 										if not __WindyTargetPosition then tracked.triangulate[k]=nil;continue end
-										if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+										if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 											return "Triangulate"
 										end
 									end
@@ -48319,7 +48433,7 @@ end
 								for k in pairs(tracked.leaves) do
 									local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 									if not __WindyTargetPosition then tracked.leaves[k]=nil;continue end
-									if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+									if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 										leafDistance = distanceTo(__WindyTargetPosition, true)
 
 										if not bestTarget or leafDistance < bestTarget.d then
@@ -48341,7 +48455,7 @@ end
 						for k in pairs(tracked.blooms) do
 							Stem = k:FindFirstChild("Stem")
 
-							if not (not Stem or (not opts.ignorefield or getFieldAt(Stem.Position)) and not (not opts.ignorefield and getFieldAt(Stem.Position) == currentField) or not (not opts.avoid or not isPathClear(Stem.Position, opts.avoid))) then
+							if not (not Stem or ((not opts.ignorefield or getFieldAt(Stem.Position)) and not (not opts.ignorefield and getFieldAt(Stem.Position) == currentField)) or not (not opts.avoid or not isPathClear(Stem.Position, opts.avoid))) then
 								bloomDistance = distanceTo(Stem.Position, true)
 
 								if not bestBloom or bloomDistance < bestBloom.d then
@@ -48352,6 +48466,7 @@ end
 
 						if not bestBloom then
 							for k in pairs(tracked.tokenlink) do
+     if outsideGatherField(k,opts) then continue end
 								if not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6 then
 									if not opts.ignorefield or getFieldAt(k.Position) then
 										if opts.ignorefield then
@@ -48378,12 +48493,13 @@ end
 							end
 
 							for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
+     if outsideGatherField(k,opts) then continue end
+ if not WindyMatchaBackend:TargetPosition(k) then continue end
 								tokenIsCached = k.Name == true
-								icon = WindyMatchaBackend:TokenIcon(k,false)
+     icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
 
-								if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
+								if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
 									tokenDistance = distanceTo(k.Position, true)
 
 									if not opts.ignoreprio and (not bestToken or tokenDistance < bestToken.d) and not ((not tokenIsCached or not k.Rainbow) and not (not tokenIsCached and k:FindFirstChild("Spots") or not ((not opts.loot or not tokenPriority.sprout[string.match(icon, "%d+")]) and not (not opts.loot and tokenPriority.autofarm[string.match(icon, "%d+")])))) then
@@ -48421,7 +48537,7 @@ end
 										for k in pairs(tracked.clouds) do
          local cloudPlane=k and k:FindFirstChild("Plane")
          if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
-											if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+											if not (((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField)) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
 												cloudDistance = distanceTo(cloudPlane.Position, true)
 
 												if not bestTarget or cloudDistance < bestTarget.d then
@@ -48440,7 +48556,7 @@ end
 									for k in pairs(tracked.fuzzbombs) do
                                 local plane=k:FindFirstChild("Plane")
                                 if not plane or not WindyMatchaBackend:TargetPosition(plane) then tracked.fuzzbombs[k]=nil;continue end
-										if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
+										if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
 											fuzzDistance = distanceTo(k.Plane.Position, true)
 
 											if not bestTarget or fuzzDistance < bestTarget.d then
@@ -48503,7 +48619,7 @@ end
 											end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 												joinedCluster = nil
 
 												for k2, cluster in pairs(flameClusters) do
@@ -48545,7 +48661,7 @@ end
 												end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-												if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+												if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 													joinedCluster = nil
 
 													for k2, cluster in pairs(flameClusters) do
@@ -48589,7 +48705,7 @@ end
 													end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-													if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+													if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 														joinedCluster = nil
 
 														for k2, cluster in pairs(flameClusters) do
@@ -48634,7 +48750,7 @@ end
 											end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 												joinedCluster = nil
 
 												for k2, cluster in pairs(flameClusters) do
@@ -48678,7 +48794,7 @@ end
 												end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-												if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+												if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 													joinedCluster = nil
 
 													for k2, cluster in pairs(flameClusters) do
@@ -48714,7 +48830,7 @@ end
 									for k in pairs(tracked.triangulate) do
 										local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 										if not __WindyTargetPosition then tracked.triangulate[k]=nil;continue end
-										if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+										if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 											return "Triangulate"
 										end
 									end
@@ -48729,7 +48845,7 @@ end
 								for k in pairs(tracked.leaves) do
 									local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 									if not __WindyTargetPosition then tracked.leaves[k]=nil;continue end
-									if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+									if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 										leafDistance = distanceTo(__WindyTargetPosition, true)
 
 										if not bestTarget or leafDistance < bestTarget.d then
@@ -48750,6 +48866,7 @@ end
 						opts.range = 25
 
 						for k in pairs(tracked.tokenlink) do
+     if outsideGatherField(k,opts) then continue end
 							if not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6 then
 								if not opts.ignorefield or getFieldAt(k.Position) then
 									if opts.ignorefield then
@@ -48776,12 +48893,13 @@ end
 						end
 
 						for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
+     if outsideGatherField(k,opts) then continue end
+ if not WindyMatchaBackend:TargetPosition(k) then continue end
 							tokenIsCached = k.Name == true
-							icon = WindyMatchaBackend:TokenIcon(k,false)
+     icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
 
-							if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
+							if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
 								tokenDistance = distanceTo(k.Position, true)
 
 								if not opts.ignoreprio and (not bestToken or tokenDistance < bestToken.d) and not ((not tokenIsCached or not k.Rainbow) and not (not tokenIsCached and k:FindFirstChild("Spots") or not ((not opts.loot or not tokenPriority.sprout[string.match(icon, "%d+")]) and not (not opts.loot and tokenPriority.autofarm[string.match(icon, "%d+")])))) then
@@ -48819,7 +48937,7 @@ end
 									for k in pairs(tracked.clouds) do
          local cloudPlane=k and k:FindFirstChild("Plane")
          if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
-										if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+										if not (((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField)) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
 											cloudDistance = distanceTo(cloudPlane.Position, true)
 
 											if not bestTarget or cloudDistance < bestTarget.d then
@@ -48838,7 +48956,7 @@ end
 								for k in pairs(tracked.fuzzbombs) do
                                 local plane=k:FindFirstChild("Plane")
                                 if not plane or not WindyMatchaBackend:TargetPosition(plane) then tracked.fuzzbombs[k]=nil;continue end
-									if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
+									if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
 										fuzzDistance = distanceTo(k.Plane.Position, true)
 
 										if not bestTarget or fuzzDistance < bestTarget.d then
@@ -48901,7 +49019,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -48943,7 +49061,7 @@ end
 											end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 												joinedCluster = nil
 
 												for k2, cluster in pairs(flameClusters) do
@@ -48987,7 +49105,7 @@ end
 												end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-												if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+												if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 													joinedCluster = nil
 
 													for k2, cluster in pairs(flameClusters) do
@@ -49032,7 +49150,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -49076,7 +49194,7 @@ end
 											end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+											if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 												joinedCluster = nil
 
 												for k2, cluster in pairs(flameClusters) do
@@ -49112,7 +49230,7 @@ end
 								for k in pairs(tracked.triangulate) do
 									local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 									if not __WindyTargetPosition then tracked.triangulate[k]=nil;continue end
-									if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+									if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 										return "Triangulate"
 									end
 								end
@@ -49127,7 +49245,7 @@ end
 							for k in pairs(tracked.leaves) do
 								local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 								if not __WindyTargetPosition then tracked.leaves[k]=nil;continue end
-								if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+								if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 									leafDistance = distanceTo(__WindyTargetPosition, true)
 
 									if not bestTarget or leafDistance < bestTarget.d then
@@ -49147,7 +49265,7 @@ end
 			end
 
 			for k in pairs(tracked.combococonuts) do
-				if not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+				if not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 					local distance = distanceTo(k.Position, true)
 
 					if not bestTarget or distance < bestTarget.d then
@@ -49203,7 +49321,7 @@ end
 							end
 
 							if preciseKind then
-								if not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								if not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 									preciseDistance = distanceTo(k.Position, true)
 
 									if not bestPrecise or preciseDistance < bestPrecise.d then
@@ -49255,7 +49373,7 @@ end
 							end
 
 							if precise2Kind then
-								if not ((not opts.ignorefield or getFieldAt(preciseMark.Position)) and not (not opts.ignorefield and getFieldAt(preciseMark.Position) == currentField) or not (not opts.avoid or not isPathClear(preciseMark.Position, opts.avoid))) then
+								if not (((not opts.ignorefield or getFieldAt(preciseMark.Position)) and not (not opts.ignorefield and getFieldAt(preciseMark.Position) == currentField)) or not (not opts.avoid or not isPathClear(preciseMark.Position, opts.avoid))) then
 									precise2Distance = distanceTo(preciseMark.Position, true)
 
 									if not bestPrecise or precise2Distance < bestPrecise.d then
@@ -49278,7 +49396,7 @@ end
 						if showerArrival < start + 1.9 then
 							showerScore = start + showerWalkTime + (start + 1.9 - showerArrival)
 
-							if (not bestTarget or showerScore < bestTarget.score) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+							if (not bestTarget or showerScore < bestTarget.score) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 								bestTarget = { v = k, score = showerScore }
 							end
 						end
@@ -49287,7 +49405,7 @@ end
 					for k in pairs(tracked.showers) do
 						start2 = k.Name == true and k.Start or k.Transparency
 
-						if (not bestTarget or start2 < bestTarget.t) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+						if (not bestTarget or start2 < bestTarget.t) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 							bestTarget = { t = start2, v = k }
 						end
 					end
@@ -49304,12 +49422,13 @@ end
 
 			if not (not autofarm.farmdupedtokens and not opts.dupedtokensquest) then
 				for k, smileyEntry in pairs(tracked.dupedsmiley) do
+     if outsideGatherField(k,opts) then continue end
 					if type(k) == "number" then
 						k = smileyEntry
 					end
 
 					target3 = k.Position - Vector3.new(0, 10, 0)
-					if not (cfg.autofarm.smileytime < os.clock() - (k.Name == true and k.Start or smileyEntry)) or (not opts.ignorefield or getFieldAt(target3)) and not (not opts.ignorefield and getFieldAt(target3) == currentField) or not (not opts.avoid or not isPathClear(target3, opts.avoid)) then
+					if not (cfg.autofarm.smileytime < os.clock() - (k.Name == true and k.Start or smileyEntry)) or ((not opts.ignorefield or getFieldAt(target3)) and not (not opts.ignorefield and getFieldAt(target3) == currentField)) or not (not opts.avoid or not isPathClear(target3, opts.avoid)) then
 						continue
 					end
 					return "Duped Smiley", k
@@ -49317,12 +49436,13 @@ end
 
 				if not buffs.Bear then
 					for k, bearEntry in pairs(tracked.dupedbear) do
+     if outsideGatherField(k,opts) then continue end
 						if type(k) == "number" then
 							k = bearEntry
 						end
 
 						target2 = k.Position - Vector3.new(0, 10, 0)
-						if os.clock() - (k.Name == true and k.Start or bearEntry) > 10 and not ((not opts.ignorefield or getFieldAt(target2)) and not (not opts.ignorefield and getFieldAt(target2) == currentField) or not (not opts.avoid or not isPathClear(target2, opts.avoid))) then
+						if os.clock() - (k.Name == true and k.Start or bearEntry) > 10 and not (((not opts.ignorefield or getFieldAt(target2)) and not (not opts.ignorefield and getFieldAt(target2) == currentField)) or not (not opts.avoid or not isPathClear(target2, opts.avoid))) then
 							return "Duped Bear", k
 						end
 					end
@@ -49355,6 +49475,7 @@ end
 
 			if not (not autofarm.farmdupedtokens and not opts.dupedtokensquest) then
 				for k, dupedtoken in pairs(tracked.dupedtokens) do
+     if outsideGatherField(k,opts) then continue end
 					if type(k) == "number" then
 						k = dupedtoken
 					end
@@ -49368,7 +49489,7 @@ end
 							end
 						end
 
-						if not ((not opts.ignorefield or getFieldAt(target)) and not (not opts.ignorefield and getFieldAt(target) == currentField) or not (not opts.avoid or not isPathClear(target, opts.avoid))) then
+						if not (((not opts.ignorefield or getFieldAt(target)) and not (not opts.ignorefield and getFieldAt(target) == currentField)) or not (not opts.avoid or not isPathClear(target, opts.avoid))) then
 							dupedDistance = distanceTo(target, true)
 
 							if not bestTarget or dupedDistance < bestTarget.d then
@@ -49383,9 +49504,9 @@ end
 				end
 			end
 
-			if not (not autofarm.farmpuppyball or not (not buffs.ReindeerFetch or buffs.ReindeerFetch.Text.Text ~= "x10" or buffs.ReindeerFetch.Percent.Size.Y.Scale < 0.5)) then
+			if autofarm.farmpuppyball then
 				for k in pairs(tracked.puppyball) do
-					if not touchedMarks[k] and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+					if not touchedMarks[k] and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 						return "Puppy Ball", k
 					end
 				end
@@ -49401,7 +49522,7 @@ end
 						if coconutArrival < start6 + 2.4 then
 							coconutScore = start6 + coconutWalkTime + (start6 + 2.4 - coconutArrival)
 
-							if (not bestTarget or coconutScore < bestTarget.score) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+							if (not bestTarget or coconutScore < bestTarget.score) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 								bestTarget = { v = k, score = coconutScore }
 							end
 						end
@@ -49435,6 +49556,7 @@ end
 
 			if not opts.blooms or not (not opts.origin and not opts.range and (not autofarm.autoscorchingstar or not buffs["Scorching Star Aura"])) then
 				for k in pairs(tracked.tokenlink) do
+     if outsideGatherField(k,opts) then continue end
 					if not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6 then
 						if not opts.ignorefield or getFieldAt(k.Position) then
 							if opts.ignorefield then
@@ -49461,12 +49583,13 @@ end
 				end
 
 				for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
+     if outsideGatherField(k,opts) then continue end
+ if not WindyMatchaBackend:TargetPosition(k) then continue end
 					tokenIsCached = k.Name == true
-					icon = WindyMatchaBackend:TokenIcon(k,false)
+     icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
 
-					if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
+					if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
 						tokenDistance = distanceTo(k.Position, true)
 
 						if not opts.ignoreprio and (not bestToken or tokenDistance < bestToken.d) and not ((not tokenIsCached or not k.Rainbow) and not (not tokenIsCached and k:FindFirstChild("Spots") or not ((not opts.loot or not tokenPriority.sprout[string.match(icon, "%d+")]) and not (not opts.loot and tokenPriority.autofarm[string.match(icon, "%d+")])))) then
@@ -49504,7 +49627,7 @@ end
 							for k in pairs(tracked.clouds) do
          local cloudPlane=k and k:FindFirstChild("Plane")
          if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
-								if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+								if not (((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField)) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
 									cloudDistance = distanceTo(cloudPlane.Position, true)
 
 									if not bestTarget or cloudDistance < bestTarget.d then
@@ -49523,7 +49646,7 @@ end
 						for k in pairs(tracked.fuzzbombs) do
                                 local plane=k:FindFirstChild("Plane")
                                 if not plane or not WindyMatchaBackend:TargetPosition(plane) then tracked.fuzzbombs[k]=nil;continue end
-							if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
+							if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
 								fuzzDistance = distanceTo(k.Plane.Position, true)
 
 								if not bestTarget or fuzzDistance < bestTarget.d then
@@ -49586,7 +49709,7 @@ end
 								end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 									joinedCluster = nil
 
 									for k2, cluster in pairs(flameClusters) do
@@ -49628,7 +49751,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -49672,7 +49795,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -49717,7 +49840,7 @@ end
 								end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 									joinedCluster = nil
 
 									for k2, cluster in pairs(flameClusters) do
@@ -49761,7 +49884,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -49797,7 +49920,7 @@ end
 						for k in pairs(tracked.triangulate) do
 							local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 							if not __WindyTargetPosition then tracked.triangulate[k]=nil;continue end
-							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 								return "Triangulate"
 							end
 						end
@@ -49812,7 +49935,7 @@ end
 					for k in pairs(tracked.leaves) do
 						local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 						if not __WindyTargetPosition then tracked.leaves[k]=nil;continue end
-						if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+						if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 							leafDistance = distanceTo(__WindyTargetPosition, true)
 
 							if not bestTarget or leafDistance < bestTarget.d then
@@ -49834,7 +49957,7 @@ end
 			for k in pairs(tracked.blooms) do
 				Stem = k:FindFirstChild("Stem")
 
-				if not (not Stem or (not opts.ignorefield or getFieldAt(Stem.Position)) and not (not opts.ignorefield and getFieldAt(Stem.Position) == currentField) or not (not opts.avoid or not isPathClear(Stem.Position, opts.avoid))) then
+				if not (not Stem or ((not opts.ignorefield or getFieldAt(Stem.Position)) and not (not opts.ignorefield and getFieldAt(Stem.Position) == currentField)) or not (not opts.avoid or not isPathClear(Stem.Position, opts.avoid))) then
 					bloomDistance = distanceTo(Stem.Position, true)
 
 					if not bestBloom or bloomDistance < bestBloom.d then
@@ -49845,6 +49968,7 @@ end
 
 			if not bestBloom then
 				for k in pairs(tracked.tokenlink) do
+     if outsideGatherField(k,opts) then continue end
 					if not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6 then
 						if not opts.ignorefield or getFieldAt(k.Position) then
 							if opts.ignorefield then
@@ -49871,12 +49995,13 @@ end
 				end
 
 				for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
+     if outsideGatherField(k,opts) then continue end
+ if not WindyMatchaBackend:TargetPosition(k) then continue end
 					tokenIsCached = k.Name == true
-					icon = WindyMatchaBackend:TokenIcon(k,false)
+     icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
 
-					if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
+					if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
 						tokenDistance = distanceTo(k.Position, true)
 
 						if not opts.ignoreprio and (not bestToken or tokenDistance < bestToken.d) and not ((not tokenIsCached or not k.Rainbow) and not (not tokenIsCached and k:FindFirstChild("Spots") or not ((not opts.loot or not tokenPriority.sprout[string.match(icon, "%d+")]) and not (not opts.loot and tokenPriority.autofarm[string.match(icon, "%d+")])))) then
@@ -49914,7 +50039,7 @@ end
 							for k in pairs(tracked.clouds) do
          local cloudPlane=k and k:FindFirstChild("Plane")
          if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
-								if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+								if not (((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField)) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
 									cloudDistance = distanceTo(cloudPlane.Position, true)
 
 									if not bestTarget or cloudDistance < bestTarget.d then
@@ -49933,7 +50058,7 @@ end
 						for k in pairs(tracked.fuzzbombs) do
                                 local plane=k:FindFirstChild("Plane")
                                 if not plane or not WindyMatchaBackend:TargetPosition(plane) then tracked.fuzzbombs[k]=nil;continue end
-							if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
+							if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
 								fuzzDistance = distanceTo(k.Plane.Position, true)
 
 								if not bestTarget or fuzzDistance < bestTarget.d then
@@ -49996,7 +50121,7 @@ end
 								end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 									joinedCluster = nil
 
 									for k2, cluster in pairs(flameClusters) do
@@ -50038,7 +50163,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -50082,7 +50207,7 @@ end
 										end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+										if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 											joinedCluster = nil
 
 											for k2, cluster in pairs(flameClusters) do
@@ -50127,7 +50252,7 @@ end
 								end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 									joinedCluster = nil
 
 									for k2, cluster in pairs(flameClusters) do
@@ -50171,7 +50296,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -50207,7 +50332,7 @@ end
 						for k in pairs(tracked.triangulate) do
 							local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 							if not __WindyTargetPosition then tracked.triangulate[k]=nil;continue end
-							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+							if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 								return "Triangulate"
 							end
 						end
@@ -50222,7 +50347,7 @@ end
 					for k in pairs(tracked.leaves) do
 						local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 						if not __WindyTargetPosition then tracked.leaves[k]=nil;continue end
-						if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+						if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 							leafDistance = distanceTo(__WindyTargetPosition, true)
 
 							if not bestTarget or leafDistance < bestTarget.d then
@@ -50243,6 +50368,7 @@ end
 			opts.range = 25
 
 			for k in pairs(tracked.tokenlink) do
+     if outsideGatherField(k,opts) then continue end
 				if not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6 then
 					if not opts.ignorefield or getFieldAt(k.Position) then
 						if opts.ignorefield then
@@ -50269,12 +50395,13 @@ end
 			end
 
 			for k in pairs(tracked.tokens) do
- if not WindyMatchaBackend:TargetPosition(k) or not WindyMatchaBackend:TokenIcon(k,false) then continue end
+     if outsideGatherField(k,opts) then continue end
+ if not WindyMatchaBackend:TargetPosition(k) then continue end
 				tokenIsCached = k.Name == true
-				icon = WindyMatchaBackend:TokenIcon(k,false)
+     icon = WindyMatchaBackend:TokenIcon(k,false)
  if not icon then continue end
 
-				if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
+				if not (not opts.loot2 and not (not autofarm.ignorehoneytokens and not opts.loot or not (icon == "rbxassetid://1472135114" or icon == "rbxassetid://2028574353")) or not ((not opts.checkheight or math.abs(k.Position.Y - getRootPart().Position.Y) < 6) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))))) then
 					tokenDistance = distanceTo(k.Position, true)
 
 					if not opts.ignoreprio and (not bestToken or tokenDistance < bestToken.d) and not ((not tokenIsCached or not k.Rainbow) and not (not tokenIsCached and k:FindFirstChild("Spots") or not ((not opts.loot or not tokenPriority.sprout[string.match(icon, "%d+")]) and not (not opts.loot and tokenPriority.autofarm[string.match(icon, "%d+")])))) then
@@ -50310,7 +50437,7 @@ end
 						for k in pairs(tracked.clouds) do
          local cloudPlane=k and k:FindFirstChild("Plane")
          if not cloudPlane or not WindyMatchaBackend:TargetPosition(cloudPlane) then continue end
-							if not ((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
+							if not (((not opts.ignorefield or getFieldAt(cloudPlane.Position)) and not (not opts.ignorefield and getFieldAt(cloudPlane.Position) == currentField)) or not (not opts.avoid or not isPathClear(cloudPlane.Position, opts.avoid))) then
 								cloudDistance = distanceTo(cloudPlane.Position, true)
 
 								if not bestTarget or cloudDistance < bestTarget.d then
@@ -50329,7 +50456,7 @@ end
 					for k in pairs(tracked.fuzzbombs) do
                                 local plane=k:FindFirstChild("Plane")
                                 if not plane or not WindyMatchaBackend:TargetPosition(plane) then tracked.fuzzbombs[k]=nil;continue end
-						if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
+						if not (not k:FindFirstChild("Plane") or not ((not opts.range or (opts.origin - k.Plane.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Plane.Position)) and not (not opts.ignorefield and getFieldAt(k.Plane.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Plane.Position, opts.avoid))))) then
 							fuzzDistance = distanceTo(k.Plane.Position, true)
 
 							if not bestTarget or fuzzDistance < bestTarget.d then
@@ -50391,7 +50518,7 @@ end
 								end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 									joinedCluster = nil
 
 									for k2, cluster in pairs(flameClusters) do
@@ -50435,7 +50562,7 @@ end
 									end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+									if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										joinedCluster = nil
 
 										for k2, cluster in pairs(flameClusters) do
@@ -50479,7 +50606,7 @@ end
 						end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-						if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+						if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 							joinedCluster = nil
 
 							for k2, cluster in pairs(flameClusters) do
@@ -50521,7 +50648,7 @@ end
 							end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-							if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+							if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 								joinedCluster = nil
 
 								for k2, cluster in pairs(flameClusters) do
@@ -50562,7 +50689,7 @@ end
 							end
  if not WindyMatchaBackend:TargetPosition(k)then tracked.flames[__WindyFlameKey]=nil;continue end
 
-							if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+							if (not flameIsObject and not (not k:FindFirstChild("PF") or not (WindyMatchaBackend:FlameSize(k) > 1.4)) or not (not flameIsObject or not (k.Size > 1.4))) and (not opts.range or (opts.origin - k.Position).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField)) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 								joinedCluster = nil
 
 								for k2, cluster in pairs(flameClusters) do
@@ -50597,7 +50724,7 @@ end
 					for k in pairs(tracked.triangulate) do
 						local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 						if not __WindyTargetPosition then tracked.triangulate[k]=nil;continue end
-						if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+						if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 							return "Triangulate"
 						end
 					end
@@ -50612,7 +50739,7 @@ end
 				for k in pairs(tracked.leaves) do
 					local __WindyTargetPosition=WindyMatchaBackend:TargetPosition(k)
 					if not __WindyTargetPosition then tracked.leaves[k]=nil;continue end
-					if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
+					if (not opts.range or (opts.origin - __WindyTargetPosition).Magnitude < opts.range) and not (((not opts.ignorefield or getFieldAt(__WindyTargetPosition)) and not (not opts.ignorefield and getFieldAt(__WindyTargetPosition) == currentField)) or not (not opts.avoid or not isPathClear(__WindyTargetPosition, opts.avoid))) then
 						leafDistance = distanceTo(__WindyTargetPosition, true)
 
 						if not bestTarget or leafDistance < bestTarget.d then
@@ -51186,22 +51313,20 @@ end
 			return true
 		end
 
-		local function collectToken(token)
- if not token.Position or(token.Name~=true and not token.Parent)then return end
- WindyMatchaBackend:TokenTrace("begin",token)
+		local function collectToken(token,options)
+ if outsideGatherField(token,options) or not token.Position or(token.Name~=true and not token.Parent)then return end
 			getHumanoid():MoveTo(token.Position)
 			local deadline = os.clock() + 1 + distanceTo(token.Position, true) / getHumanoid().WalkSpeed
 			local now = os.clock()
 
 			while true do
-				if not RunService.Heartbeat:Wait() or not ((token.Name == true or token.Parent) and not (distanceTo(token.Position) > 200)) then
+				if not RunService.Heartbeat:Wait() or outsideGatherField(token,options) or not ((token.Name == true or token.Parent) and not (distanceTo(token.Position) > 200)) then
 					return
 				elseif not (not (distanceTo(token.Position, true) < 4) and not (deadline < os.clock()) and not (os.clock() - now > 4)) then
 					break
 				end
 			end
 
-			WindyMatchaBackend:TokenTrace("near",token)
 			-- A timeout does not mean the token was collected. Keep it eligible
 			-- for another attempt if movement was interrupted or fell short.
 			if distanceTo(token.Position, true) < 4 then
@@ -51242,7 +51367,7 @@ end
  if tracePick then print("[Windy trace] PICK END",tostring(targetKind))end
  WindyMatchaBackend:Trace("picked "..tostring(targetKind))
 			if targetKind == "Token" then
-				return collectToken(targetObject)
+				return collectToken(targetObject,options)
 			end
 
 			if targetKind == "Shower" then
@@ -51486,20 +51611,26 @@ end
 
 local effectWatchers={}
 local effectSignature=nil
+local effectSettings=nil
+local effectKeys={"blooms","petals","coconuts","bubbles","duped","precise","showers","puppy","fireflies","clouds","balloons"}
 local function clearEffects()
  for _,conn in ipairs(effectWatchers)do conn:Disconnect()end
+ effectSettings=nil
  effectWatchers={};for _,name in ipairs({"blooms","petals","bubbles","coconuts","precise","precisemark","showers","puppyball","fireflies","clouds","balloons","dupedtokens","dupedbear","dupedsmiley"})do tracked[name]={}end;effectSignature=nil
 end
 local function refreshEffects(settings)
- local signature=tostring(settings.blooms)..tostring(settings.petals)..tostring(settings.coconuts)..tostring(settings.bubbles)..tostring(settings.duped)..tostring(settings.precise)..tostring(settings.precisemark)..tostring(settings.showers)..tostring(settings.puppy)..tostring(settings.fireflies)..tostring(settings.clouds)..tostring(settings.balloons)
- if signature==effectSignature then return end
- clearEffects();effectSignature=signature
+ local changed=not effectSettings
+ if not changed then for _,key in ipairs(effectKeys) do if effectSettings[key]~=(settings[key]==true) then changed=true;break end end end
+ if not changed then return end
+ clearEffects();effectSettings={}
+ for _,key in ipairs(effectKeys) do effectSettings[key]=settings[key]==true end
+ local signature={};effectSignature=signature
  local particles=workspace:FindFirstChild("Particles")
- if particles and (settings.petals or settings.blooms or settings.coconuts or settings.bubbles or settings.precise or settings.precisemark or settings.showers) then
+ if particles and (settings.petals or settings.blooms or settings.coconuts or settings.bubbles or settings.precise or settings.showers) then
   effectWatchers[#effectWatchers+1]=WindyMatchaBackend.tracking.Connect(particles,function(n)
    if n.Name=="Bubble" and settings.bubbles then tracked.bubbles[n]=true
    elseif n.Name=="PetalPart" and (settings.petals or settings.blooms) then tracked.petals[n]=true
-   elseif n.Name=="Crosshair" and (settings.precise or settings.precisemark) then tracked.precise[n]=true
+   elseif n.Name=="Crosshair" and (settings.precise) then tracked.precise[n]=true
    elseif n.Name=="WarningDisk" and (settings.coconuts or settings.showers) then
     local size=n.Size;local width=size and size.X
     if type(width)=="number" then
@@ -51534,16 +51665,6 @@ local function refreshEffects(settings)
   if id and ({["1472425802"]=true,["1472580249"]=true,["1472532912"]=true,["2032949183"]=true,["1472491940"]=true,["1489734171"]=true,["1837410537"]=true})[id] then tracked.dupedbear[n]=os.clock()
   elseif id=="5877939956" then tracked.dupedsmiley[n]=os.clock() elseif id then tracked.dupedtokens[n]={decal=decal,time=os.clock()} end
  end,function(n)tracked.dupedbear[n]=nil;tracked.dupedsmiley[n]=nil;tracked.dupedtokens[n]=nil end)end
- if settings.precise or settings.precisemark then watch(workspace:FindFirstChild("Stations"),function(n)
-  task.spawn(function()
-   for attempt=1,20 do
-    if not active() or not n.Parent or effectSignature~=signature then return end
-    local sign=n:FindFirstChild("Sign");local decal=sign and sign:FindFirstChild("FrontDecal");local texture=decal and decal.Texture
-    if texture and texture:find("8173559749",1,true) then tracked.precisemark[n]=true;return end
-    task.wait(.1)
-   end
-  end)
- end,function(n)tracked.precisemark[n]=nil end)end
  local happenings=workspace:FindFirstChild("Happenings")
  local blooms=happenings and happenings:FindFirstChild("PoppablePlants")
  if blooms and settings.blooms then
@@ -51585,7 +51706,7 @@ return {
   cfg.autofarm.ignorehoneytokens=settings.ignorehoney==true
   cfg.autofarm.farmdupedtokens=settings.duped==true
   cfg.autofarm.farmprecise=settings.precise==true
-  cfg.autofarm.farmprecisemark=settings.precisemark==true
+  cfg.autofarm.farmprecisemark=false
   cfg.autofarm.farmshowers=settings.showers==true
   cfg.autofarm.farmpuppyball=settings.puppy==true
   cfg.autofarm.farmfireflies=settings.fireflies==true
@@ -51595,31 +51716,13 @@ return {
   cfg.autofarm.farmballoons2=settings.balloons==true
   refresh()
   refreshEffects(settings)
-  if settings.precisemark or settings.puppy then
-   local now=os.clock()
-   if not buffs.lastGatherScan or now-buffs.lastGatherScan>=1 then
-    buffs.lastGatherScan=now;buffs.Precision=nil;buffs.ReindeerFetch=nil
-    local gui=localPlayer:FindFirstChild("PlayerGui");local screen=gui and gui:FindFirstChild("ScreenGui")
-    if screen then for _,grid in ipairs(screen:GetChildren())do if grid.Name=="TileGrid" then
-     for _,tile in ipairs(grid:GetChildren())do
-      local bg=tile:FindFirstChild("BG");local icon=bg and bg:FindFirstChild("Icon");local text=bg and bg:FindFirstChild("Text");local bar=bg and bg:FindFirstChild("Bar")
-      local image=icon and icon.Image
-      if type(image)=="string" and text and bar then
-       if settings.precisemark and image:find("8172818074",1,true)then buffs.Precision={Text=text,Percent=bar}
-       elseif settings.puppy and image:find("6077286858",1,true)then buffs.ReindeerFetch={Text=text,Percent=bar}
-       end
-      end
-     end
-    end end end
-   end
-  else buffs.Precision=nil;buffs.ReindeerFetch=nil end
   if settings.balloons then
    local now=os.clock()
    if not questTasks.lastUpdate or now-questTasks.lastUpdate>=1 then
     questTasks.lastUpdate=now;questTasks.items=WindyMatchaBackend:BalloonOverlap(tracked.balloons,localPlayer.Name,currentField,getFieldAt)
    end
   else questTasks.items=nil;questTasks.lastUpdate=nil end
-  if settings.fireflies and type(settings.travel)=="function" then
+  if settings.fireflies and not settings.snailPosition and type(settings.travel)=="function" then
    local function findFirefly(recentlySeen)
     local closest=nil
     for n in pairs(tracked.fireflies)do
@@ -51666,6 +51769,7 @@ return {
     return true
    end
   end
+  if settings.snailPosition then return farmStep({avoid={[settings.snailPosition]=25},skipoverlap=true}) end
   return farmStep({blooms=settings.blooms==true})
  end,
  Stop=function() clearEffects();closeTracking();__WindyInstanceAdapter.walking:Stop("collector stopped") end
@@ -51678,6 +51782,17 @@ if _G.WindyStability and _G.WindyStability.Destroy then pcall(function() _G.Wind
 library:SetConfigName('windy_stability')
 library.ui.title='Windy'
 local player=game:GetService('Players').LocalPlayer
+local nativeGetgc=getgc
+local function scanGC(query)
+ local ok,result=pcall(nativeGetgc,query)
+ if not ok or type(result)~='table' then
+  local source=type(query)=='table' and table.concat(query,', ') or tostring(query)
+  local reason=ok and ('unexpected result: '..type(result)) or tostring(result)
+  warn('[Windy GC] '..source..': '..reason)
+  error(reason,0)
+ end
+ return result
+end
 local running=true
 local state={claim=true,busy=false,farm=false}
 local stopWalk=function()end
@@ -51759,13 +51874,46 @@ local ignoreHoney=tokensCard:Toggle('Ignore honey tokens',false,nil,'windy_ignor
 local gatherDuped=tokensCard:Toggle('Farm duped tokens',false,nil,'windy_gather_duped')
 local abilityCard=gatheringSection:AddCard('Bee abilities')
 local gatherPrecise=abilityCard:Toggle('Farm precise',false,nil,'windy_gather_precise')
-local gatherPrecisemark=abilityCard:Toggle('Farm precise mark',false,nil,'windy_gather_precisemark')
 local gatherShowers=abilityCard:Toggle('Farm showers',false,nil,'windy_gather_showers')
 local gatherPuppy=abilityCard:Toggle('Farm puppy ball',false,nil,'windy_gather_puppy')
 local gatherFireflies=abilityCard:Toggle('Farm fireflies',false,nil,'windy_gather_fireflies')
 local gatherClouds=abilityCard:Toggle('Farm under clouds',false,nil,'windy_gather_clouds')
 local gatherBalloons=abilityCard:Toggle('Farm under balloons',false,nil,'windy_gather_balloons')
-local sproutToggle=gatheringSection:AddCard('Sprouts'):Toggle('Farm sprouts',false,nil,'windy_farm_sprouts')
+gatherClouds:Tooltip('May significantly slow down Auto Farm because it prioritizes farming under clouds.')
+gatherBalloons:Tooltip('May significantly slow down Auto Farm. Tokens are only collected near or under balloons.')
+local sproutCard=farmTab:AddSection('Sprout'):AddCard('Sprouts')
+local sproutToggle=sproutCard:Toggle('Farm sprouts',false,nil,'windy_farm_sprouts')
+local plantSprouts=sproutCard:Toggle('Auto plant sprouts',false,nil,'windy_plant_sprouts')
+local plantAmount=sproutCard:Slider('Beans to plant',1,100,1,nil,'windy_plant_amount')
+local plantTime=sproutCard:Dropdown('Plant during',{'Any time','Day','Night'},'Any time',nil,'windy_plant_time')
+local boosterCard=farmTab:AddSection('Boosters'):AddCard('Field boosters')
+local guidingCard=gatheringSection:AddCard('Guiding Star')
+local guidingToggle=guidingCard:Toggle('Follow Guiding Star',false,nil,'windy_follow_guiding_star')
+local ignoredGuidingFields=guidingCard:Add('dropdown_multi','Ignore fields',{id='windy_ignored_guiding_fields',options=fieldNames,value={}})
+local autoBoosters=boosterCard:Toggle('Auto boosters',false,nil,'windy_auto_boosters')
+local boosterBlue=boosterCard:Toggle('Blue Field Booster',true,nil,'windy_booster_blue')
+local boosterRed=boosterCard:Toggle('Red Field Booster',true,nil,'windy_booster_red')
+local boosterMountain=boosterCard:Toggle('Field Booster',true,nil,'windy_booster_mountain')
+local farmBoosted=boosterCard:Toggle('Farm boosted fields',false,nil,'windy_farm_boosted')
+local minBoost=boosterCard:Slider('Minimum boost',1,4,1,nil,'windy_min_field_boost')
+local ignoredBoostFields=boosterCard:Add('dropdown_multi','Ignore boosted fields',{id='windy_ignored_boost_fields',options=fieldNames,value={}})
+local dispenserCard=library:AddTab('Dispensers'):AddSection('General'):AddCard('Dispensers')
+local autoDispensers=dispenserCard:Toggle('Auto dispensers',false,nil,'windy_auto_dispensers')
+local dispenserChoices=dispenserCard:Add('dropdown_multi','Dispensers',{id='windy_dispenser_choices',options={'Honey Dispenser','Blueberry Dispenser','Strawberry Dispenser','Treat Dispenser','Coconut Dispenser','Free Ant Pass Dispenser','Free Robo Pass Dispenser','Free Royal Jelly Dispenser','Glue Dispenser'},value={}})
+dispenserChoices:Tooltip('Choose which dispensers to visit when they are ready.')
+plantAmount:Tooltip('Stops planting after this many sprouts appear. Reset the count to start again.')
+plantTime:Tooltip('Choose when Windy may plant Magic Beans.')
+farmBoosted:Tooltip('Farms an eligible boosted field and returns to your selected field when the boost ends.')
+minBoost:Tooltip('Only farm fields with at least this boost multiplier.')
+ignoredBoostFields:Tooltip('Skip selected fields when choosing where to farm a boost.')
+local plantedCount=0
+local plantedLabel=sproutCard:Add('label','Planted: 0 | Remaining: 1',{id='windy_sprout_count',persist=false})
+local function updatePlantCount()
+ local text=string.format('Planted: %d | Remaining: %d',plantedCount,math.max(0,(tonumber(plantAmount.value) or 1)-plantedCount))
+ if plantedLabel.label~=text then plantedLabel.label=text;library.ui:MarkCurrentTabDirty() end
+end
+sproutCard:Button('Reset planted count',function()plantedCount=0;updatePlantCount()end,'windy_reset_sprout_count')
+plantAmount.callback=function()updatePlantCount()end
 local convertCard=farmSection:AddCard('Conversion')
 local convertToggle=convertCard:Toggle('Convert pollen',true,nil,'windy_convert_pollen')
 convertToggle:Tooltip('Return to your hive and convert when your bag is full.')
@@ -51775,6 +51923,10 @@ local balloonFull=convertCard:Toggle('Convert balloon when bag full',false,nil,'
 local maskToggle=convertCard:Toggle('Auto Honey Mask',false,nil,'windy_auto_honey_mask')
 local maskMode=convertCard:Dropdown('Honey Mask for',{'Balloon','Honey','Both'},'Balloon',nil,'windy_honey_mask_mode')
 local defaultMask=convertCard:Dropdown('Default mask',{'Demon Mask','Diamond Mask','Gummy Mask','Bubble Mask','Fire Mask'},'Diamond Mask',nil,'windy_default_mask')
+balloonAt:Tooltip('Return to convert the hive balloon when its blessing has this many minutes left.')
+balloonFull:Tooltip('Also convert the hive balloon when your bag is full.')
+maskMode:Tooltip('Choose whether to wear Honey Mask for pollen, the hive balloon, or both.')
+defaultMask:Tooltip('The mask to put back on after conversion.')
 
 local function setFarmStatus(value)
  state.farmStatus=value
@@ -51783,8 +51935,25 @@ local combatTab=library:AddTab('Combat')
 local combatCard=combatTab:AddSection('General'):AddCard('Safety')
 local avoidMobs=combatCard:Toggle('Avoid mobs',true,nil,'windy_avoid_mobs')
 avoidMobs:Tooltip('Moves away from nearby mobs targeting you while farming.')
-local bossTimers=combatTab:AddSection('Bosses'):AddCard('Boss timers')
+local bossesSection=combatTab:AddSection('Bosses')
+local bossTimers=bossesSection:AddCard('Boss timers')
+local stingerCard=bossesSection:AddCard('Stingers')
+local autoStingers=stingerCard:Toggle('Auto Stingers',false,nil,'windy_auto_stingers')
+local stingerBosses=stingerCard:Add('dropdown_multi','Use for bosses',{id='windy_stinger_bosses',options={'Coconut Crab','King Beetle','Tunnel Bear','Stump Snail'},value={}})
+stingerBosses:Tooltip('Choose which boss fights should use Stingers.')
+local lastStinger=-math.huge
+local function useBossStinger(name)
+ local selected=stingerBosses.selected or stingerBosses.Selected or stingerBosses.value or {}
+ if not autoStingers.value or not selected[name] or os.clock()-lastStinger<30 then return end
+ local events=game:GetService('ReplicatedStorage'):FindFirstChild('Events')
+ local remote=events and events:FindFirstChild('PlayerActivesCommand')
+ if not remote then return end
+ lastStinger=os.clock()
+ local ok,err=pcall(function()remote:FireServer({Name='Stinger'})end)
+ if not ok then warn('[Windy Stingers]',tostring(err))end
+end
 local crabToggle=bossTimers:Toggle('Auto Coconut Crab',false,nil,'windy_auto_coconut_crab')
+local snailToggle=bossTimers:Toggle('Auto Stump Snail',false,nil,'windy_auto_stump_snail')
 local kingToggle=bossTimers:Toggle('Auto King Beetle',false,nil,'windy_auto_king_beetle')
 local mode,noCollideToggle,tunnelToggle
 local function enforceTunnelRequirement()
@@ -51796,7 +51965,7 @@ end
 tunnelToggle=bossTimers:Toggle('Auto Tunnel Bear',false,function(_,value)if value then enforceTunnelRequirement()end end,'windy_auto_tunnel_bear')
 crabToggle:Tooltip('Fights Coconut Crab while Auto Farm is enabled.')
 local bossTimerLabels={}
-for _,boss in ipairs({{'Coconut Crab','CoconutCrab'},{'King Beetle','King Beetle Cave'},{'Tunnel Bear','TunnelBear'}}) do
+for _,boss in ipairs({{'Coconut Crab','CoconutCrab'},{'King Beetle','King Beetle Cave'},{'Tunnel Bear','TunnelBear'},{'Stump Snail','StumpSnail'}}) do
  bossTimerLabels[#bossTimerLabels+1]={name=boss[1],spawner=boss[2],label=bossTimers:Add('label',boss[1]..': Unknown',{id='windy_boss_timer_'..boss[2]:gsub('%s',''),persist=false})}
 end
 task.spawn(function()
@@ -51910,6 +52079,7 @@ local function initializeWalk()
  end
  walkAssets['offsets.txt']=offsets
  local virtual=setmetatable({}, {__index=host})
+ virtual.getgc=scanGC
  virtual.isfile=function(path) local name=type(path)=='string' and path:match('^Windy%-1/(.+)$');if name and walkAssets[name] then return true end;return host.isfile(path) end
  virtual.readfile=function(path) local name=type(path)=='string' and path:match('^Windy%-1/(.+)$');if name and walkAssets[name] then return walkAssets[name] end;return host.readfile(path) end
  _G.__WindyStabilityCompatFactory=nil
@@ -51959,14 +52129,98 @@ local function travel(target,tokenTarget,label)
  return ok,reason
 
 end
-local function collectOriginal(fieldName)
+local tweenResetAt=0
+local function recoverFarmTravel(reason)
+ setFarmStatus(tostring(reason or 'Travel failed'))
+ if mode.value~='Tween' or not running or not state.farm then task.wait(3);return end
+ while running and state.farm and os.clock()<tweenResetAt do task.wait(.5) end
+ if not running or not state.farm then return end
+ tweenResetAt=os.clock()+45
+ local old=player.Character
+ local humanoid=old and old:FindFirstChild('Humanoid')
+ if not old or not humanoid or humanoid.Health<=0 then return end
+ local prepared=initializeWalk()
+ prepared.backend.motion:Stop('recover failed farm tween')
+ setFarmStatus('Resetting after failed tween')
+ local ok,err=pcall(function()prepared.runtime.instances.wrap(humanoid).Health=0 end)
+ if not ok then warn('[Windy farm] Could not reset after failed tween:',tostring(err));task.wait(3);return end
+ local deadline=os.clock()+30
+ while running and state.farm and os.clock()<deadline do
+  local current=player.Character
+  local newHumanoid=current and current:FindFirstChild('Humanoid')
+  local root=current and current:FindFirstChild('HumanoidRootPart')
+  if current and current.Address~=old.Address and newHumanoid and newHumanoid.Health>0 and root then return end
+  task.wait(.2)
+ end
+ warn('[Windy farm] Character did not respawn in time')
+end
+local fieldBoostIcons={['2908769047']='Dandelion Field',['2908769405']='Sunflower Field',['2908769124']='Mushroom Field',['2908768973']='Clover Field',['2908768899']='Blue Flower Field',['2908768829']='Bamboo Field',['2908769301']='Spider Field',['2908769330']='Strawberry Field',['2908769153']='Pineapple Patch',['2908769372']='Stump Field',['2908768937']='Cactus Field',['2908769220']='Pumpkin Patch',['2908769190']='Pine Tree Forest',['2908818982']='Rose Field',['2908769086']='Mountain Top Field',['2908769010']='Coconut Field',['3835712489']='Pepper Patch'}
+local buffTileCache={time=-math.huge,screen=nil,grids=nil}
+local function buffTileGrids()
+ local prepared=initializeWalk();local lp=prepared.runtime.env.game:GetService('Players').LocalPlayer
+ local screen=lp.PlayerGui and lp.PlayerGui:FindFirstChild('ScreenGui')
+ if not screen then buffTileCache.screen=nil;buffTileCache.grids=nil;return nil end
+ local now=os.clock()
+ if buffTileCache.screen and buffTileCache.screen.Address==screen.Address and buffTileCache.grids and now-buffTileCache.time<.2 then return buffTileCache.grids end
+ local grids={}
+ for _,grid in ipairs(screen:GetChildren()) do if grid.Name=='TileGrid' then grids[#grids+1]={grid=grid,tiles=grid:GetChildren()} end end
+ buffTileCache={time=os.clock(),screen=screen,grids=grids}
+ return grids
+end
+local boostCacheAt,boostCacheField=0,nil
+local function boostedField()
+ if not farmBoosted.value then boostCacheAt=0;boostCacheField=nil;return nil end
+ if os.clock()<boostCacheAt then return boostCacheField end
+ boostCacheAt=os.clock()+2;boostCacheField=nil
+ local all=buffTileGrids();if not all then return nil end
+ local grids={};for _,row in ipairs(all) do if row.grid.AbsolutePosition then grids[#grids+1]=row end end
+ table.sort(grids,function(a,b)return a.grid.AbsolutePosition.Y<b.grid.AbsolutePosition.Y end)
+ local best=-1;local priority={['Pepper Patch']=3,['Coconut Field']=3,['Pine Tree Forest']=3,['Rose Field']=2,['Strawberry Field']=1}
+ if grids[1] then for _,tile in ipairs(grids[1].tiles) do
+  local bg=tile:FindFirstChild('BG');local icon=bg and bg:FindFirstChild('Icon');local bar=bg and bg:FindFirstChild('Bar');local label=bg and bg:FindFirstChild('Text')
+  local image=icon and icon.Image;local color=bar and bar.BackgroundColor3;local name=type(image)=='string' and fieldBoostIcons[image:match('%d+')]
+  local ignored=ignoredBoostFields.selected or ignoredBoostFields.Selected or ignoredBoostFields.value or {}
+  if name and not ignored[name] and color and math.abs(color.R*255-255)<2 and math.abs(color.G*255-228)<2 and math.abs(color.B*255-81)<2 then
+   local amount=label and tonumber((label.Text or ''):match('%d+')) or 1
+   local score=amount*10+(priority[name] or 0)
+   if amount>=(tonumber(minBoost.value) or 1) and score>best then best=score;boostCacheField=name end
+  end
+ end end
+ return boostCacheField
+end
+local guidingNext,guidingCached=0,nil
+local function guidingField()
+ if not guidingToggle.value then guidingCached=nil;guidingNext=0;return nil end
+ if os.clock()<guidingNext then return guidingCached end
+ guidingNext=os.clock()+1;guidingCached=nil
+ local particles=workspace:FindFirstChild('Particles');if not particles then return nil end
+ local prepared=initializeWalk()
+ local ignored=ignoredGuidingFields.selected or ignoredGuidingFields.Selected or ignoredGuidingFields.value or {}
+ for _,star in ipairs(particles:GetChildren()) do
+  if star.Name=='Guiding Star' and star.Position then
+   local field=prepared.backend.FieldAt(star.Position);local name=field and field.Name
+   if name and not ignored[name] then
+    local allowed=true
+    if name=='Coconut Field' then
+     local spawners=workspace:FindFirstChild('MonsterSpawners');local spawner=spawners and spawners:FindFirstChild('CoconutCrab')
+     local attachment=spawner and (spawner:FindFirstChild('TimerAttachment') or spawner:FindFirstChild('Attachment'))
+     local gui=attachment and attachment:FindFirstChild('TimerGui');local label=gui and gui:FindFirstChild('TimerLabel');local text=label and label.Text
+     allowed=type(text)=='string' and text~='' and not text:match('^%s*1:00%s*$')
+    end
+    if allowed then guidingCached=name;break end
+   end
+  end
+ end
+ return guidingCached
+end
+local function collectOriginal(fieldName,snailPosition)
  local prepared=initializeWalk()
  if not state.farm or not running then return false end
  if not collector then
   local factory=prepared.runtime:loadFile('Windy-1/Windy-1.exactcollector.luau',prepared.runtime.env)
   collector=factory(prepared.runtime,prepared.runtime.host,prepared.backend,function()return running and state.farm end,prepared.graph)
  end
- return collector.Step(fieldName,{blooms=gatherBlooms.value,petals=gatherPetals.value,coconuts=gatherCoconuts.value,bubbles=gatherBubbles.value,ignorehoney=ignoreHoney.value,duped=gatherDuped.value,precise=gatherPrecise.value,precisemark=gatherPrecisemark.value,showers=gatherShowers.value,puppy=gatherPuppy.value,fireflies=gatherFireflies.value,firefliesEnabled=function()return gatherFireflies.value end,clouds=gatherClouds.value,balloons=gatherBalloons.value,travel=function(point,label) return travel(point,false,label) end,shouldConvert=function() local st=player:FindFirstChild("CoreStats");local p=st and st:FindFirstChild("Pollen");local c=st and st:FindFirstChild("Capacity");return convertToggle.value and p and c and p.Value>=c.Value end})
+ return collector.Step(fieldName,{snailPosition=snailPosition,blooms=gatherBlooms.value,petals=gatherPetals.value,coconuts=gatherCoconuts.value,bubbles=gatherBubbles.value,ignorehoney=ignoreHoney.value,duped=gatherDuped.value,precise=gatherPrecise.value,showers=gatherShowers.value,puppy=gatherPuppy.value,fireflies=gatherFireflies.value,firefliesEnabled=function()return gatherFireflies.value end,clouds=gatherClouds.value,balloons=gatherBalloons.value,travel=function(point,label) return travel(point,false,label) end,shouldConvert=function() local st=player:FindFirstChild("CoreStats");local p=st and st:FindFirstChild("Pollen");local c=st and st:FindFirstChild("Capacity");return convertToggle.value and p and c and p.Value>=c.Value end})
 end
 local function owned()
  local h=player:FindFirstChild('Honeycomb')
@@ -51991,11 +52245,9 @@ local blessingCache={time=0,minutes=nil}
 local function balloonBlessing()
  if os.clock()-blessingCache.time<1 then return blessingCache.minutes end
  blessingCache.time=os.clock();blessingCache.minutes=nil
- local prepared=initializeWalk();local ep=prepared.runtime.env.game:GetService('Players').LocalPlayer
- local gui=ep.PlayerGui and ep.PlayerGui:FindFirstChild('ScreenGui')
- if not gui then return nil end
- for _,grid in ipairs(gui:GetChildren()) do
-  if grid.Name=='TileGrid' then for _,tile in ipairs(grid:GetChildren()) do
+ local grids=buffTileGrids();if not grids then return nil end
+ for _,row in ipairs(grids) do
+  if row.grid.Name=='TileGrid' then for _,tile in ipairs(row.tiles) do
    local bg=tile:FindFirstChild('BG');local icon=bg and bg:FindFirstChild('Icon');local bar=bg and bg:FindFirstChild('Bar')
    local image=icon and icon.Image
    if type(image)=='string' and image:find('8083443466',1,true) and bar and bar.Size then
@@ -52103,6 +52355,7 @@ task.spawn(function()
  local phase='field'
  local sprinklerField=nil
  local sprinklerRetryAt=0
+ local sprinklerRetryField=nil
  local sprinklerCharacter=nil
  local equippedSprinkler=nil
  local mobCheckAt=0
@@ -52116,6 +52369,9 @@ task.spawn(function()
  local crabRetryAt=0
  local bossRetryAt=0
  local activeSprout,sproutField,sproutStarted,sproutLootUntil=nil,nil,nil,nil
+ local plantAttemptAt=0
+ local boosterCheckAt=0
+ local dispenserCheckAt=0
  while running and library.ui.isRunning do
   local ok,err=pcall(function()
    if not state.farm then bagFullSince=nil;sprinklerField=nil;setFarmStatus('Off');return end
@@ -52192,6 +52448,7 @@ task.spawn(function()
        if walking.generation==generation then walking:Stop('boss waypoint') end
       end
       while running and state.farm and toggle.value and boss.Parent and os.clock()-started<(king and 300 or 150) do
+       useBossStinger(name)
        local characterNow=player.Character;local humanoid=characterNow and characterNow:FindFirstChild('Humanoid')
        if not humanoid or humanoid.Health<=0 then break end
        local walkOk,walkErr=pcall(bossWalk,points[index])
@@ -52276,7 +52533,7 @@ task.spawn(function()
         if target and target.Value and target.Value.Name==player.Name then engaged=true;break end
         task.wait(.1)
        end
-       while engaged and running and state.farm and crabToggle.value and crab.Parent and humanoid.Health>0 do task.wait(.1) end
+       while engaged and running and state.farm and crabToggle.value and crab.Parent and humanoid.Health>0 do useBossStinger('Coconut Crab');task.wait(.1) end
        prepared.backend.motion:Stop('crab fight finished')
        if engaged and not crab.Parent and running and state.farm and crabToggle.value and humanoid.Health>0 then
         local zones=workspace:FindFirstChild('FlowerZones');local coconut=zones and zones:FindFirstChild('Coconut Field')
@@ -52306,6 +52563,81 @@ task.spawn(function()
     end
    end
    if phase=='field' then
+    if autoDispensers.value and os.clock()>=dispenserCheckAt then
+     dispenserCheckAt=os.clock()+30
+     local selected=dispenserChoices.selected or dispenserChoices.Selected or dispenserChoices.value or {}
+     local prepared=initializeWalk();local toys=workspace:FindFirstChild('Toys')
+     local events=game:GetService('ReplicatedStorage'):FindFirstChild('Events');local remote=events and events:FindFirstChild('ToyEvent')
+     local gates=workspace:FindFirstChild('Gates')
+     local function gateOpen(name)
+      local gate=gates and gates:FindFirstChild(name);local door=gate and gate:FindFirstChild('Door')
+      return door and door.CanCollide==false
+     end
+     local bees=0
+     for _,n in ipairs({35,30,25,20,15,10,5}) do if gateOpen(tostring(n)..' Bee Gate') then bees=n;break end end
+     for _,name in ipairs({'Honey Dispenser','Blueberry Dispenser','Strawberry Dispenser','Treat Dispenser','Coconut Dispenser','Free Ant Pass Dispenser','Free Robo Pass Dispenser','Free Royal Jelly Dispenser','Glue Dispenser'}) do
+      if not running or not state.farm or not autoDispensers.value then break end
+      local toy=toys and toys:FindFirstChild(name);local platform=toy and toy:FindFirstChild('Platform')
+      local allowed=(name~='Blueberry Dispenser' or gateOpen('Blue HQ Gate')) and (name~='Strawberry Dispenser' or (bees>=15 and gateOpen('Red HQ Gate'))) and (name~='Treat Dispenser' or bees>=10) and (name~='Glue Dispenser' or bees>=20) and (name~='Free Ant Pass Dispenser' or bees>=20) and (name~='Free Robo Pass Dispenser' or bees>=30) and (name~='Coconut Dispenser' or bees>=35)
+      if allowed and name=='Coconut Dispenser' then
+       local folder=workspace:FindFirstChild('MonsterSpawners');local spawner=folder and folder:FindFirstChild('CoconutCrab')
+       local a=spawner and (spawner:FindFirstChild('TimerAttachment') or spawner:FindFirstChild('Attachment'));local g=a and a:FindFirstChild('TimerGui');local l=g and g:FindFirstChild('TimerLabel');local t=l and l.Text
+       allowed=type(t)=='string' and t~='' and not t:match('^%s*1:00%s*$')
+      end
+      if allowed and (name=='Free Ant Pass Dispenser' or name=='Free Robo Pass Dispenser') then
+       local item=name=='Free Ant Pass Dispenser' and 'AntPass' or 'RoboPass'
+       local passOk,count=pcall(function()return prepared.backend.stats:ReadPath({'Eggs',item})end)
+       local amount=passOk and tonumber(count) or nil
+       if not amount or amount>=10 then allowed=false end
+      end
+      if allowed and selected[name] and toy and platform and platform.Position and remote then
+       local ok,_,_,cooldown=pcall(function()return prepared.backend:ToyText(player,toy)end)
+       if ok and cooldown==false then
+        setAutoDig(false);setFarmStatus('Traveling to '..name)
+        local moved
+        if name=='Glue Dispenser' then
+         for attempt=1,4 do
+          local routeOk=pcall(function()prepared.session.Handlers['Glue Dispenser'](platform.Position)end)
+          if routeOk then moved=true;break end
+         end
+        else moved=travel(platform.Position,false,name) end
+        if moved and running and state.farm and autoDispensers.value then
+         remote:FireServer(name);task.wait(1)
+         if name=='Glue Dispenser' then
+          local previous=player.Character;local hum=previous and previous:FindFirstChild('Humanoid')
+          if hum and hum.Health>0 then
+           local exitOk,exitErr=pcall(function()prepared.runtime.instances.wrap(hum).Health=0 end)
+           if exitOk then
+            local deadline=os.clock()+20
+            while running and state.farm and os.clock()<deadline do local c=player.Character;if c and c.Address~=previous.Address then break end;task.wait(.2) end
+            task.wait(1)
+           else warn('[Windy dispensers] Could not leave Glue Dispenser:',tostring(exitErr))end
+          end
+         end
+        end
+       end
+      end
+     end
+     return
+    end
+    if autoBoosters.value and os.clock()>=boosterCheckAt then
+     boosterCheckAt=os.clock()+30
+     local prepared=initializeWalk();local toys=workspace:FindFirstChild('Toys')
+     local events=game:GetService('ReplicatedStorage'):FindFirstChild('Events');local remote=events and events:FindFirstChild('ToyEvent')
+     for _,entry in ipairs({{'Blue Field Booster',boosterBlue},{'Field Booster',boosterMountain},{'Red Field Booster',boosterRed}}) do
+      if not running or not state.farm or not autoBoosters.value then break end
+      local toy=toys and toys:FindFirstChild(entry[1]);local platform=toy and toy:FindFirstChild('Platform')
+      if entry[2].value and toy and platform and platform.Position and remote then
+       local ok,_,_,onCooldown=pcall(function()return prepared.backend:ToyText(player,toy)end)
+       if ok and onCooldown==false then
+        setFarmStatus('Traveling to '..entry[1]);setAutoDig(false)
+        local moved=travel(platform.Position,false,entry[1])
+        if moved and running and state.farm and autoBoosters.value then remote:FireServer(entry[1]);task.wait(1) end
+       end
+      end
+     end
+     return
+    end
     local folder=workspace:FindFirstChild('FlowerZones')
     if not sproutToggle.value then activeSprout=nil;sproutField=nil;sproutLootUntil=nil
     elseif activeSprout and (not activeSprout.Parent or os.clock()-(sproutStarted or 0)>=300) then
@@ -52321,7 +52653,13 @@ task.spawn(function()
       end
      end end
     end
-    local targetField=sproutField or selectedField.value
+    local snailReady=false
+    if snailToggle.value then
+     local spawners=workspace:FindFirstChild('MonsterSpawners');local spawner=spawners and spawners:FindFirstChild('StumpSnail')
+     local a=spawner and (spawner:FindFirstChild('TimerAttachment') or spawner:FindFirstChild('Attachment'));local g=a and a:FindFirstChild('TimerGui');local label=g and g:FindFirstChild('TimerLabel')
+     local text=label and label.Text;snailReady=type(text)=='string' and text:match('^%s*1:00%s*$')~=nil
+    end
+    local targetField=sproutField or (snailReady and 'Stump Field') or boostedField() or guidingField() or selectedField.value
     local field=folder and folder:FindFirstChild(targetField)
     if not field or not field.Position then setFarmStatus('Selected field unavailable');setAutoDig(false);return end
     local prepared=initializeWalk()
@@ -52329,18 +52667,47 @@ task.spawn(function()
     if not actualField or actualField.Name~=field.Name then
      setAutoDig(false);setFarmStatus('Traveling to '..selectedField.value)
      local moved,reason=travel(field.Position)
-     if not moved then setFarmStatus(tostring(reason));task.wait(3);return end
+     if not moved then recoverFarmTravel(reason);return end
     end
     if not state.farm then return end
+    updatePlantCount()
+    if plantSprouts.value and plantedCount>=(tonumber(plantAmount.value) or 1) then library.ui:SetControlValue(plantSprouts.id,false,true) end
+    if plantSprouts.value and not activeSprout and not sproutLootUntil and targetField==selectedField.value and os.clock()>=plantAttemptAt then
+     local sprouts=workspace:FindFirstChild('Sprouts');local any=false
+     if sprouts then for _,item in ipairs(sprouts:GetChildren()) do
+      if item.Name=='Sprout' and item.Position then local f=prepared.backend.FieldAt(item.Position);if f and f.Name==targetField then any=true;break end end
+     end end
+     local clock=game:GetService('Lighting').ClockTime
+     local allowed=plantTime.value=='Any time' or (type(clock)=='number' and ((plantTime.value=='Day' and clock>=6 and clock<18) or (plantTime.value=='Night' and (clock<6 or clock>=18))))
+     if not any and allowed then
+      plantAttemptAt=os.clock()+30
+      local events=game:GetService('ReplicatedStorage'):FindFirstChild('Events');local remote=events and events:FindFirstChild('PlayerActivesCommand')
+      if remote then
+       remote:FireServer({Name='Magic Bean'})
+       local deadline=os.clock()+3;local confirmed=false
+       while running and state.farm and plantSprouts.value and os.clock()<deadline do
+        if sprouts then for _,item in ipairs(sprouts:GetChildren()) do
+         if item.Name=='Sprout' and item.Position then local f=prepared.backend.FieldAt(item.Position);if f and f.Name==targetField then confirmed=true;break end end
+        end end
+        if confirmed then break end;task.wait(.2)
+       end
+       if confirmed then
+        plantedCount+=1;updatePlantCount()
+        if plantedCount>=(tonumber(plantAmount.value) or 1) then library.ui:SetControlValue(plantSprouts.id,false,true) end
+       else warn('[Windy sprouts] Planting was not confirmed') end
+      end
+     end
+    end
     setFarmStatus('Farming '..selectedField.value)
     setAutoDig(digToggle.value==true)
-    if not sprinklerToggle.value then sprinklerField=nil;equippedSprinkler=nil end
-    if sprinklerCharacter~=(character and character.Address) then sprinklerCharacter=character and character.Address;sprinklerField=nil end
-    if sprinklerToggle.value and sprinklerField~=selectedField.value and os.clock()>=sprinklerRetryAt then
+    if not sprinklerToggle.value then sprinklerField=nil;equippedSprinkler=nil;sprinklerRetryField=nil;sprinklerRetryAt=0 end
+    if sprinklerCharacter~=(character and character.Address) then sprinklerCharacter=character and character.Address;sprinklerField=nil;sprinklerRetryField=nil;sprinklerRetryAt=0 end
+    if sprinklerRetryField~=targetField then sprinklerRetryField=targetField;sprinklerRetryAt=0 end
+    if sprinklerToggle.value and sprinklerField~=targetField and os.clock()>=sprinklerRetryAt then
      sprinklerRetryAt=os.clock()+30
      local known={['Basic Sprinkler']=true,['Silver Soakers']=true,['Golden Gushers']=true,['Diamond Drenchers']=true,['The Supreme Saturator']=true}
      if not equippedSprinkler then
-      local ok,records=pcall(getgc,'EquippedSprinkler')
+      local ok,records=pcall(scanGC,'EquippedSprinkler')
       local found,ambiguous=nil,false
       if ok and type(records)=='table' then
        for _,record in ipairs(records) do
@@ -52377,7 +52744,7 @@ task.spawn(function()
        remote:FireServer({Name='Sprinkler Builder'})
        if #spots>1 and index<#spots then task.wait(.8) end
       end
-      if complete then sprinklerField=selectedField.value end
+      if complete then sprinklerField=targetField end
      else warn('[Windy] Equipped sprinkler could not be detected; retrying later.') end
     end
     local avoiding=false
@@ -52398,7 +52765,21 @@ task.spawn(function()
       end
      end end
     end
-    if not avoiding then collectOriginal(targetField) end
+    local snailPosition=nil
+    if snailReady and targetField=='Stump Field' then
+     local monsters=workspace:FindFirstChild('Monsters')
+     if monsters then for _,mob in ipairs(monsters:GetChildren()) do
+      if type(mob.Name)=='string' and mob.Name:find('Stump Snail',1,true) then
+       local target=mob:FindFirstChild('Target');local part=mob:FindFirstChild('HumanoidRootPart')
+       if target and target.Value and target.Value.Name==player.Name and part then snailPosition=part.Position;break end
+      end
+     end end
+    end
+    if snailPosition then useBossStinger('Stump Snail') end
+    if not avoiding then
+     if snailReady and targetField=='Stump Field' and not snailPosition then setFarmStatus('Waiting for Stump Snail');task.wait(.5)
+     else collectOriginal(targetField,snailPosition) end
+    end
    else
     setAutoDig(false)
     if phase=='return' and maskToggle.value and not usingHoneyMask and state.maskBlockedMode~=mode.value and os.clock()>=maskRetryAt then
@@ -52413,7 +52794,7 @@ task.spawn(function()
     if math.sqrt(delta.X*delta.X+delta.Z*delta.Z)>10 or math.abs(delta.Y)>18 then
      phase='return';setFarmStatus('Returning to hive')
      local moved,reason=travel(marker.Position)
-     if not moved then setFarmStatus(tostring(reason));task.wait(3);return end
+     if not moved then recoverFarmTravel(reason);return end
     end
     if pollen<=0 and (not convertingBalloon or not hiveBalloon()) then
      lastPollen=nil;lastRequest=0;convertingBalloon=false
@@ -52471,4 +52852,21 @@ task.spawn(function()
   task.wait(60)
  end
 end)
+-- Queue the published single-file build for the next teleport.
+local queueTeleport=queue_on_teleport or queueonteleport
+if type(queueTeleport)=='function' and not _G.WindyTeleportQueued then
+ local queuedSource=[=[
+_G.WindyTeleportQueued=nil
+local ok,err=pcall(function()
+ local source=httpget('https://raw.githubusercontent.com/celexh/Windy-Bee-Swarm/main/Windy.lua')
+ assert(type(source)=='string' and #source>0,'Windy source unavailable')
+ local loader,problem=loadstring(source)
+ assert(loader,problem)
+ loader()
+end)
+if not ok then warn('[Windy] Teleport reload failed:',tostring(err)) end
+]=]
+ local ok,err=pcall(queueTeleport,queuedSource)
+ if ok then _G.WindyTeleportQueued=true else warn('[Windy] Could not queue teleport reload:',tostring(err)) end
+end
 print('[Windy] UI ready.')
