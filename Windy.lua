@@ -7301,8 +7301,36 @@ function UI:BuildShell()
  self.windyNavSeen={}
  self.windyNavSeen={}
  self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
+ self.windyNavSeen={}
  self:BeginBucket(self.shellBucket);self.renderAlpha=self.uiAlpha
  self:WindyShell(self.shellBucket);self:EndBucket(self.shellBucket)
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
+ for name,iconBucket in pairs(self.windyNavBuckets or {}) do
+  if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
+ end
  for name,iconBucket in pairs(self.windyNavBuckets or {}) do
   if not self.windyNavSeen[name] then self:HideBucket(iconBucket) end
  end
@@ -51612,11 +51640,11 @@ end
 local effectWatchers={}
 local effectSignature=nil
 local effectSettings=nil
-local effectKeys={"blooms","petals","coconuts","bubbles","duped","precise","showers","puppy","fireflies","clouds","balloons"}
+local effectKeys={"blooms","petals","coconuts","bubbles","duped","precise","showers","puppy","fuzzbombs","fires","fireflies","clouds","balloons"}
 local function clearEffects()
  for _,conn in ipairs(effectWatchers)do conn:Disconnect()end
  effectSettings=nil
- effectWatchers={};for _,name in ipairs({"blooms","petals","bubbles","coconuts","precise","precisemark","showers","puppyball","fireflies","clouds","balloons","dupedtokens","dupedbear","dupedsmiley"})do tracked[name]={}end;effectSignature=nil
+ effectWatchers={};for _,name in ipairs({"blooms","petals","bubbles","coconuts","precise","precisemark","showers","puppyball","fuzzbombs","flames","fireflies","clouds","balloons","dupedtokens","dupedbear","dupedsmiley"})do tracked[name]={}end;effectSignature=nil
 end
 local function refreshEffects(settings)
  local changed=not effectSettings
@@ -51626,11 +51654,12 @@ local function refreshEffects(settings)
  for _,key in ipairs(effectKeys) do effectSettings[key]=settings[key]==true end
  local signature={};effectSignature=signature
  local particles=workspace:FindFirstChild("Particles")
- if particles and (settings.petals or settings.blooms or settings.coconuts or settings.bubbles or settings.precise or settings.showers) then
+ if particles and (settings.petals or settings.blooms or settings.coconuts or settings.bubbles or settings.precise or settings.showers or settings.fuzzbombs) then
   effectWatchers[#effectWatchers+1]=WindyMatchaBackend.tracking.Connect(particles,function(n)
    if n.Name=="Bubble" and settings.bubbles then tracked.bubbles[n]=true
    elseif n.Name=="PetalPart" and (settings.petals or settings.blooms) then tracked.petals[n]=true
    elseif n.Name=="Crosshair" and (settings.precise) then tracked.precise[n]=true
+   elseif n.Name=="DustBunnyInstance" and settings.fuzzbombs then tracked.fuzzbombs[n]=true
    elseif n.Name=="WarningDisk" and (settings.coconuts or settings.showers) then
     local size=n.Size;local width=size and size.X
     if type(width)=="number" then
@@ -51646,7 +51675,7 @@ local function refreshEffects(settings)
     end
    end
   end)
-  effectWatchers[#effectWatchers+1]=particles.ChildRemoved:Connect(function(n)tracked.bubbles[n]=nil;tracked.petals[n]=nil;tracked.coconuts[n]=nil;tracked.showers[n]=nil;tracked.precise[n]=nil end)
+  effectWatchers[#effectWatchers+1]=particles.ChildRemoved:Connect(function(n)tracked.bubbles[n]=nil;tracked.petals[n]=nil;tracked.coconuts[n]=nil;tracked.showers[n]=nil;tracked.precise[n]=nil;tracked.fuzzbombs[n]=nil end)
  end
  local function watch(folder,add,remove)
   if not folder then return end
@@ -51656,6 +51685,7 @@ local function refreshEffects(settings)
  if settings.clouds then watch(workspace:FindFirstChild("Clouds"),function(n)tracked.clouds[n]=true end,function(n)tracked.clouds[n]=nil end)end
  if settings.balloons then local b=workspace:FindFirstChild("Balloons");watch(b and b:FindFirstChild("FieldBalloons"),function(n)tracked.balloons[n]=true end,function(n)tracked.balloons[n]=nil end)end
  if settings.fireflies then watch(workspace:FindFirstChild("NPCBees"),function(n)if n.Name=="Firefly" then tracked.fireflies[n]=true end end,function(n)tracked.fireflies[n]=nil end)end
+ if settings.fires then watch(workspace:FindFirstChild("PlayerFlames"),function(n)tracked.flames[n]=tracked.flames[n] or os.clock()end,function(n)tracked.flames[n]=nil end)end
  if settings.puppy then watch(workspace,function(n)if n.Name=="ReindeerBall" or n.Name=="TennisBall" then tracked.puppyball[n]=true end end,function(n)tracked.puppyball[n]=nil end)end
  if settings.duped then local camera=workspace.CurrentCamera;watch(camera and camera:FindFirstChild("DupedTokens"),function(n)
   local decal=n:FindFirstChild("FrontDecal")
@@ -51692,6 +51722,14 @@ return {
    farmStep({loot=true})
   end
  end,
+ WindShrineLoot=function(origin)
+  refresh()
+  local started=os.clock()
+  while active() and os.clock()-started<20 do
+   if not RunService.Heartbeat:Wait() then break end
+   farmStep({origin=origin,ignoreprio=true,loot2=true,loot=true,range=50,ignorefield=true,ignoreflower=true})
+  end
+ end,
  Step=function(fieldName,settings)
   if not active() then return false end
   local folder=workspace:FindFirstChild("FlowerZones")
@@ -51710,6 +51748,7 @@ return {
   cfg.autofarm.farmshowers=settings.showers==true
   cfg.autofarm.farmpuppyball=settings.puppy==true
   cfg.autofarm.farmfireflies=settings.fireflies==true
+  cfg.autofarm.farmfuzzbombs=settings.fuzzbombs==true;cfg.autofarm.farmfires=settings.fires==true
   if not settings.clouds then cloudStarted=nil;cloudCooldownUntil=0
   elseif cloudStarted and os.clock()-cloudStarted>=5 then cloudStarted=nil;cloudCooldownUntil=os.clock()+20 end
   cfg.autofarm.farmclouds=settings.clouds==true and os.clock()>=cloudCooldownUntil
@@ -51876,6 +51915,8 @@ local abilityCard=gatheringSection:AddCard('Bee abilities')
 local gatherPrecise=abilityCard:Toggle('Farm precise',false,nil,'windy_gather_precise')
 local gatherShowers=abilityCard:Toggle('Farm showers',false,nil,'windy_gather_showers')
 local gatherPuppy=abilityCard:Toggle('Farm puppy ball',false,nil,'windy_gather_puppy')
+local gatherFuzzBombs=abilityCard:Toggle('Farm Fuzz Bombs',false,nil,'windy_gather_fuzz_bombs')
+local gatherFires=abilityCard:Toggle('Farm Fires',false,nil,'windy_gather_fires')
 local gatherFireflies=abilityCard:Toggle('Farm fireflies',false,nil,'windy_gather_fireflies')
 local gatherClouds=abilityCard:Toggle('Farm under clouds',false,nil,'windy_gather_clouds')
 local gatherBalloons=abilityCard:Toggle('Farm under balloons',false,nil,'windy_gather_balloons')
@@ -51897,10 +51938,32 @@ local boosterMountain=boosterCard:Toggle('Field Booster',true,nil,'windy_booster
 local farmBoosted=boosterCard:Toggle('Farm boosted fields',false,nil,'windy_farm_boosted')
 local minBoost=boosterCard:Slider('Minimum boost',1,4,1,nil,'windy_min_field_boost')
 local ignoredBoostFields=boosterCard:Add('dropdown_multi','Ignore boosted fields',{id='windy_ignored_boost_fields',options=fieldNames,value={}})
-local dispenserCard=library:AddTab('Dispensers'):AddSection('General'):AddCard('Dispensers')
+local dispenserTab=library:AddTab('Dispensers')
+local dispenserCard=dispenserTab:AddSection('General'):AddCard('Dispensers')
 local autoDispensers=dispenserCard:Toggle('Auto dispensers',false,nil,'windy_auto_dispensers')
 local dispenserChoices=dispenserCard:Add('dropdown_multi','Dispensers',{id='windy_dispenser_choices',options={'Honey Dispenser','Blueberry Dispenser','Strawberry Dispenser','Treat Dispenser','Coconut Dispenser','Free Ant Pass Dispenser','Free Robo Pass Dispenser','Free Royal Jelly Dispenser','Glue Dispenser'},value={}})
 dispenserChoices:Tooltip('Choose which dispensers to visit when they are ready.')
+local toyCard=dispenserTab:AddSection('Toys'):AddCard('Auto toys')
+local toyChoices=toyCard:Add('dropdown_multi','Toys',{id='windy_toy_choices',options={'Wealth Clock','Honeystorm','Sprout Summoner','Meteor Shower'},value={}})
+toyChoices:Tooltip('Choose which toys Windy should visit when they are ready.')
+local shrineCard=dispenserTab:AddSection('Wind Shrine'):AddCard('Donation')
+local windShrineToggle=shrineCard:Toggle('Auto Wind Shrine',false,nil,'windy_auto_wind_shrine')
+local shrineItem=shrineCard:Dropdown('Item to donate',{'Cloud Vial','Sunflower Seed','Blueberries','Pineapples','Oil','Blue Extract','Red Extract','Gold Egg','Tropical Drink','Basic Egg','Treat','Glue','Royal Jellies','Strawberries','Silver Egg','Star Jelly','Purple Potion'},'Cloud Vial',nil,'windy_wind_shrine_item')
+local shrineAmount=shrineCard:Slider('Amount',1,500,1,nil,'windy_wind_shrine_amount')
+local shrineStatus=shrineCard:Add('label','Status: Off',{id='windy_wind_shrine_status',persist=false})
+local shrineItemKeys={
+ ['Cloud Vial']='CloudVial',['Sunflower Seed']='SunflowerSeed',Blueberries='Blueberry',Pineapples='Pineapple',Oil='Oil',
+ ['Blue Extract']='BlueExtract',['Red Extract']='RedExtract',['Gold Egg']='Gold',
+ ['Tropical Drink']='TropicalDrink',['Basic Egg']='Basic',Treat='Treat',Glue='Glue',
+ ['Royal Jellies']='RoyalJelly',Strawberries='Strawberry',['Silver Egg']='Silver',
+ ['Star Jelly']='StarJelly',['Purple Potion']='PurplePotion'
+}
+local function setShrineStatus(text)
+ local value='Status: '..text
+ if shrineStatus.label~=value then shrineStatus.label=value;library.ui:MarkCurrentTabDirty() end
+end
+windShrineToggle.callback=function(_,value)setShrineStatus(value and 'Waiting for Auto Farm' or 'Off')end
+shrineAmount:Tooltip('Choose how many items to donate, up to 500.')
 plantAmount:Tooltip('Stops planting after this many sprouts appear. Reset the count to start again.')
 plantTime:Tooltip('Choose when Windy may plant Magic Beans.')
 farmBoosted:Tooltip('Farms an eligible boosted field and returns to your selected field when the boost ends.')
@@ -52220,7 +52283,7 @@ local function collectOriginal(fieldName,snailPosition)
   local factory=prepared.runtime:loadFile('Windy-1/Windy-1.exactcollector.luau',prepared.runtime.env)
   collector=factory(prepared.runtime,prepared.runtime.host,prepared.backend,function()return running and state.farm end,prepared.graph)
  end
- return collector.Step(fieldName,{snailPosition=snailPosition,blooms=gatherBlooms.value,petals=gatherPetals.value,coconuts=gatherCoconuts.value,bubbles=gatherBubbles.value,ignorehoney=ignoreHoney.value,duped=gatherDuped.value,precise=gatherPrecise.value,showers=gatherShowers.value,puppy=gatherPuppy.value,fireflies=gatherFireflies.value,firefliesEnabled=function()return gatherFireflies.value end,clouds=gatherClouds.value,balloons=gatherBalloons.value,travel=function(point,label) return travel(point,false,label) end,shouldConvert=function() local st=player:FindFirstChild("CoreStats");local p=st and st:FindFirstChild("Pollen");local c=st and st:FindFirstChild("Capacity");return convertToggle.value and p and c and p.Value>=c.Value end})
+ return collector.Step(fieldName,{snailPosition=snailPosition,blooms=gatherBlooms.value,petals=gatherPetals.value,coconuts=gatherCoconuts.value,bubbles=gatherBubbles.value,ignorehoney=ignoreHoney.value,duped=gatherDuped.value,precise=gatherPrecise.value,showers=gatherShowers.value,puppy=gatherPuppy.value,fuzzbombs=gatherFuzzBombs.value,fires=gatherFires.value,fireflies=gatherFireflies.value,firefliesEnabled=function()return gatherFireflies.value end,clouds=gatherClouds.value,balloons=gatherBalloons.value,travel=function(point,label) return travel(point,false,label) end,shouldConvert=function() local st=player:FindFirstChild("CoreStats");local p=st and st:FindFirstChild("Pollen");local c=st and st:FindFirstChild("Capacity");return convertToggle.value and p and c and p.Value>=c.Value end})
 end
 local function owned()
  local h=player:FindFirstChild('Honeycomb')
@@ -52372,6 +52435,22 @@ task.spawn(function()
  local plantAttemptAt=0
  local boosterCheckAt=0
  local dispenserCheckAt=0
+ local shrineCheckAt=0
+ local function visitToy(toys,remote,toyName,displayName,prepared,enabledControl,customMove)
+  if not toys or not remote then return false end
+  local toy=toys:FindFirstChild(toyName);local platform=toy and toy:FindFirstChild('Platform')
+  if not toy or not platform or not platform.Position then return false end
+  local ok,_,_,cooldown=pcall(function()return prepared.backend:ToyText(player,toy)end)
+  if not ok or cooldown~=false then return false end
+  setAutoDig(false);setFarmStatus('Traveling to '..displayName)
+  local moved
+  if customMove then moved=customMove(platform.Position) else moved=travel(platform.Position,false,displayName) end
+  if moved and running and state.farm and (not enabledControl or enabledControl.value) then
+   remote:FireServer(toyName);task.wait(1)
+   return true
+  end
+  return false
+ end
  while running and library.ui.isRunning do
   local ok,err=pcall(function()
    if not state.farm then bagFullSince=nil;sprinklerField=nil;setFarmStatus('Off');return end
@@ -52563,7 +52642,8 @@ task.spawn(function()
     end
    end
    if phase=='field' then
-    if autoDispensers.value and os.clock()>=dispenserCheckAt then
+    local selectedToys=toyChoices.selected or toyChoices.Selected or toyChoices.value or {}
+    if (autoDispensers.value or next(selectedToys)~=nil) and os.clock()>=dispenserCheckAt then
      dispenserCheckAt=os.clock()+30
      local selected=dispenserChoices.selected or dispenserChoices.Selected or dispenserChoices.value or {}
      local prepared=initializeWalk();local toys=workspace:FindFirstChild('Toys')
@@ -52577,43 +52657,92 @@ task.spawn(function()
      for _,n in ipairs({35,30,25,20,15,10,5}) do if gateOpen(tostring(n)..' Bee Gate') then bees=n;break end end
      for _,name in ipairs({'Honey Dispenser','Blueberry Dispenser','Strawberry Dispenser','Treat Dispenser','Coconut Dispenser','Free Ant Pass Dispenser','Free Robo Pass Dispenser','Free Royal Jelly Dispenser','Glue Dispenser'}) do
       if not running or not state.farm or not autoDispensers.value then break end
-      local toy=toys and toys:FindFirstChild(name);local platform=toy and toy:FindFirstChild('Platform')
-      local allowed=(name~='Blueberry Dispenser' or gateOpen('Blue HQ Gate')) and (name~='Strawberry Dispenser' or (bees>=15 and gateOpen('Red HQ Gate'))) and (name~='Treat Dispenser' or bees>=10) and (name~='Glue Dispenser' or bees>=20) and (name~='Free Ant Pass Dispenser' or bees>=20) and (name~='Free Robo Pass Dispenser' or bees>=30) and (name~='Coconut Dispenser' or bees>=35)
-      if allowed and name=='Coconut Dispenser' then
-       local folder=workspace:FindFirstChild('MonsterSpawners');local spawner=folder and folder:FindFirstChild('CoconutCrab')
-       local a=spawner and (spawner:FindFirstChild('TimerAttachment') or spawner:FindFirstChild('Attachment'));local g=a and a:FindFirstChild('TimerGui');local l=g and g:FindFirstChild('TimerLabel');local t=l and l.Text
-       allowed=type(t)=='string' and t~='' and not t:match('^%s*1:00%s*$')
+      if selected[name] then
+       local allowed=(name~='Blueberry Dispenser' or gateOpen('Blue HQ Gate')) and (name~='Strawberry Dispenser' or (bees>=15 and gateOpen('Red HQ Gate'))) and (name~='Treat Dispenser' or bees>=10) and (name~='Glue Dispenser' or bees>=20) and (name~='Free Ant Pass Dispenser' or bees>=20) and (name~='Free Robo Pass Dispenser' or bees>=30) and (name~='Coconut Dispenser' or bees>=35)
+       if allowed and name=='Coconut Dispenser' then
+        local folder=workspace:FindFirstChild('MonsterSpawners');local spawner=folder and folder:FindFirstChild('CoconutCrab')
+        local a=spawner and (spawner:FindFirstChild('TimerAttachment') or spawner:FindFirstChild('Attachment'));local g=a and a:FindFirstChild('TimerGui');local l=g and g:FindFirstChild('TimerLabel');local t=l and l.Text
+        allowed=type(t)=='string' and t~='' and not t:match('^%s*1:00%s*$')
+       end
+       if allowed and (name=='Free Ant Pass Dispenser' or name=='Free Robo Pass Dispenser') then
+        local item=name=='Free Ant Pass Dispenser' and 'AntPass' or 'RoboPass'
+        local passOk,count=pcall(function()return prepared.backend.stats:ReadPath({'Eggs',item})end)
+        local amount=passOk and tonumber(count) or nil
+        if not amount or amount>=10 then allowed=false end
+       end
+       if allowed then
+       local function glueMove(point)
+        for attempt=1,4 do
+         local routeOk=pcall(function()prepared.session.Handlers['Glue Dispenser'](point)end)
+         if routeOk then return true end
+        end
+        return false
+       end
+       local used=visitToy(toys,remote,name,name,prepared,autoDispensers,name=='Glue Dispenser' and glueMove or nil)
+       if used and name=='Glue Dispenser' then
+        local previous=player.Character;local hum=previous and previous:FindFirstChild('Humanoid')
+        if hum and hum.Health>0 then
+         local exitOk,exitErr=pcall(function()prepared.runtime.instances.wrap(hum).Health=0 end)
+         if exitOk then
+          local deadline=os.clock()+20
+          while running and state.farm and os.clock()<deadline do local c=player.Character;if c and c.Address~=previous.Address then break end;task.wait(.2) end
+          task.wait(1)
+         else warn('[Windy dispensers] Could not leave Glue Dispenser:',tostring(exitErr))end
+        end
+       end
       end
-      if allowed and (name=='Free Ant Pass Dispenser' or name=='Free Robo Pass Dispenser') then
-       local item=name=='Free Ant Pass Dispenser' and 'AntPass' or 'RoboPass'
-       local passOk,count=pcall(function()return prepared.backend.stats:ReadPath({'Eggs',item})end)
-       local amount=passOk and tonumber(count) or nil
-       if not amount or amount>=10 then allowed=false end
       end
-      if allowed and selected[name] and toy and platform and platform.Position and remote then
-       local ok,_,_,cooldown=pcall(function()return prepared.backend:ToyText(player,toy)end)
-       if ok and cooldown==false then
-        setAutoDig(false);setFarmStatus('Traveling to '..name)
-        local moved
-        if name=='Glue Dispenser' then
-         for attempt=1,4 do
-          local routeOk=pcall(function()prepared.session.Handlers['Glue Dispenser'](platform.Position)end)
-          if routeOk then moved=true;break end
-         end
-        else moved=travel(platform.Position,false,name) end
-        if moved and running and state.farm and autoDispensers.value then
-         remote:FireServer(name);task.wait(1)
-         if name=='Glue Dispenser' then
-          local previous=player.Character;local hum=previous and previous:FindFirstChild('Humanoid')
-          if hum and hum.Health>0 then
-           local exitOk,exitErr=pcall(function()prepared.runtime.instances.wrap(hum).Health=0 end)
-           if exitOk then
-            local deadline=os.clock()+20
-            while running and state.farm and os.clock()<deadline do local c=player.Character;if c and c.Address~=previous.Address then break end;task.wait(.2) end
-            task.wait(1)
-           else warn('[Windy dispensers] Could not leave Glue Dispenser:',tostring(exitErr))end
+     end
+     for _,entry in ipairs({{'Wealth Clock','Wealth Clock'},{'Honeystorm','Honeystorm'},{'Sprout Summoner','Sprout Summoner'},{'Meteor Shower','Mythic Meteor Shower'}}) do
+      if not running or not state.farm then break end
+      local displayName,toyName=entry[1],entry[2]
+      local allowed=(displayName~='Sprout Summoner' and displayName~='Meteor Shower') or bees>=15
+      if allowed and selectedToys[displayName] then visitToy(toys,remote,toyName,displayName,prepared) end
+     end
+     return
+    end
+    if windShrineToggle.value and os.clock()>=shrineCheckAt then
+     shrineCheckAt=os.clock()+30
+     local prepared=initializeWalk()
+     local npcFolder=workspace:FindFirstChild('NPCs');local shrine=npcFolder and npcFolder:FindFirstChild('Wind Shrine')
+     local platform=shrine and shrine:FindFirstChild('Platform')
+     local events=game:GetService('ReplicatedStorage'):FindFirstChild('Events')
+     local donation=events and events:FindFirstChild('WindShrineDonation')
+     local trigger=events and events:FindFirstChild('WindShrineTrigger')
+     if not shrine or not platform or not platform.Position or not donation or not trigger then
+      setShrineStatus('Waiting for Wind Shrine')
+     else
+      local serverNow=os.time()
+      local last=prepared.backend.stats:ReadPath({'SystemTimes','WindShrine'})
+      local elapsed=type(last)=='number' and serverNow-last or math.huge
+      if elapsed<3600 then
+       local remaining=math.max(0,math.ceil(3600-elapsed))
+       setShrineStatus('On cooldown')
+       shrineCheckAt=os.clock()+math.max(30,remaining)
+      else
+       local display=shrineItem.value or 'Cloud Vial'
+       local itemKey=shrineItemKeys[display]
+       local amount=math.clamp(math.floor(tonumber(shrineAmount.value) or 1),1,500)
+       if not itemKey then
+        setShrineStatus('Unsupported donation item')
+       else
+         setAutoDig(false);setFarmStatus('Traveling to Wind Shrine');setShrineStatus('Traveling to Wind Shrine')
+         local moved=travel(platform.Position,false,'Wind Shrine')
+         if moved and running and state.farm and windShrineToggle.value then
+          donation:InvokeServer(itemKey,amount)
+          task.wait(0.5)
+          if running and state.farm and windShrineToggle.value then
+           trigger:FireServer()
+           task.wait(0.5)
+           if not collector then
+            local factory=prepared.runtime:loadFile('Windy-1/Windy-1.exactcollector.luau',prepared.runtime.env)
+            collector=factory(prepared.runtime,prepared.runtime.host,prepared.backend,function()return running and state.farm end,prepared.graph)
+           end
+           setShrineStatus('Collecting Wind Shrine rewards')
+           collector.WindShrineLoot(platform.Position)
+           shrineCheckAt=os.clock()+60
+           setShrineStatus('Donation complete')
           end
-         end
         end
        end
       end
